@@ -29,6 +29,7 @@ const TYPE_LABELS = {
   number: "Number",
   text: "Text",
   goodbad: "Good/Bad",
+  goodfine: "Good/Fine/Bad",
   options: "Multiple choice",
   rating: "Rating (1-10)",
   time: "Time tracker",
@@ -332,7 +333,9 @@ function openEditModal(measure) {
   if (el.measureName) el.measureName.value = measure.name;
   if (el.measureType) {
     el.measureType.value = measure.type;
-    el.measureType.disabled = true; // Can't change type on existing measure
+    // Allow switching between goodbad <-> goodfine (data compatible)
+    const canSwitch = measure.type === "goodbad" || measure.type === "goodfine";
+    el.measureType.disabled = !canSwitch;
   }
   if (el.measureEncrypted) el.measureEncrypted.checked = !!measure.encrypted;
 

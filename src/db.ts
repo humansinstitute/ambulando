@@ -43,7 +43,7 @@ export type Entry = {
   updated_at: string;
 };
 
-export type MeasureType = "number" | "text" | "goodbad" | "time" | "options" | "rating";
+export type MeasureType = "number" | "text" | "goodbad" | "goodfine" | "time" | "options" | "rating";
 
 export type Measure = {
   id: number;

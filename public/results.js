@@ -283,6 +283,18 @@ function formatValue(value, type) {
       }
       return { text: "-", className: "" };
 
+    case "goodfine":
+      if (value === "good" || value === 1 || value === "1") {
+        return { text: "+", className: "good" };
+      }
+      if (value === "fine" || value === 0 || value === "0") {
+        return { text: "~", className: "fine" };
+      }
+      if (value === "bad" || value === -1 || value === "-1") {
+        return { text: "-", className: "bad" };
+      }
+      return { text: "-", className: "" };
+
     case "time":
       if (typeof value === "object") {
         if (value.duration) {
@@ -477,6 +489,7 @@ function getChartTypeLabel(type) {
   const labels = {
     number: "Line Chart",
     goodbad: "30-Day Streak",
+    goodfine: "30-Day Streak",
     rating: "Rating Trend",
     time: "Duration Bars",
     options: "Frequency",
@@ -495,6 +508,8 @@ function renderChartByType(measure, data) {
       return renderLineChart(data);
     case "goodbad":
       return renderStreakChart(data);
+    case "goodfine":
+      return renderStreakChart(data, true);
     case "rating":
       return renderRatingChart(data);
     case "time":
@@ -551,7 +566,7 @@ function renderLineChart(data) {
 }
 
 // Streak chart for good/bad (30 colored boxes)
-function renderStreakChart(data) {
+function renderStreakChart(data, hasFine = false) {
   // Build a map of date -> value
   const byDate = new Map();
   for (const d of data) {
@@ -570,13 +585,16 @@ function renderStreakChart(data) {
     let status = "empty";
     if (value === "good" || value === 1 || value === "1") status = "good";
     else if (value === "bad" || value === -1 || value === "-1") status = "bad";
+    else if (hasFine && (value === "fine" || value === 0 || value === "0")) status = "fine";
 
     days.push({ date: dateStr, status, dayLabel: date.getDate() });
   }
 
   // Count stats
   const goodCount = days.filter((d) => d.status === "good").length;
+  const fineCount = days.filter((d) => d.status === "fine").length;
   const badCount = days.filter((d) => d.status === "bad").length;
+  const emptyCount = CHART_DAYS - goodCount - fineCount - badCount;
 
   const boxes = days
     .map(
@@ -584,14 +602,17 @@ function renderStreakChart(data) {
     )
     .join("");
 
+  const fineStatHtml = hasFine ? `<span class="fine-stat">Fine: <strong>${fineCount}</strong></span>` : "";
+
   return `
     <div class="streak-chart">
       ${boxes}
     </div>
     <div class="chart-stats">
       <span class="good-stat">Good: <strong>${goodCount}</strong></span>
+      ${fineStatHtml}
       <span class="bad-stat">Bad: <strong>${badCount}</strong></span>
-      <span>Empty: ${CHART_DAYS - goodCount - badCount}</span>
+      <span>Empty: ${emptyCount}</span>
     </div>
   `;
 }

@@ -69,9 +69,9 @@ export async function handleSaveMeasure(req: Request, session: Session | null) {
     return jsonResponse({ error: "name required" }, 400);
   }
 
-  const validTypes: MeasureType[] = ["number", "text", "goodbad", "time", "options", "rating"];
+  const validTypes: MeasureType[] = ["number", "text", "goodbad", "goodfine", "time", "options", "rating"];
   if (!type || !validTypes.includes(type)) {
-    return jsonResponse({ error: "type must be one of: number, text, goodbad, time, options, rating" }, 400);
+    return jsonResponse({ error: "type must be one of: number, text, goodbad, goodfine, time, options, rating" }, 400);
   }
 
   // Config is now encrypted ciphertext, so we don't validate structure

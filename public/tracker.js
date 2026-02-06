@@ -326,6 +326,8 @@ function renderMeasureInput(measure, value, data) {
       return renderTextInput(measure, value);
     case "goodbad":
       return renderGoodBadInput(measure, value);
+    case "goodfine":
+      return renderGoodFineInput(measure, value);
     case "options":
       return renderOptionsInput(measure, value);
     case "rating":
@@ -372,6 +374,22 @@ function renderGoodBadInput(measure, value) {
               data-goodbad="${measure.id}" data-value="good">+</button>
       <button class="goodbad-btn bad ${isBad ? "selected" : ""}"
               data-goodbad="${measure.id}" data-value="bad">-</button>
+    </div>
+  `;
+}
+
+function renderGoodFineInput(measure, value) {
+  const isGood = value === "good" || value === 1 || value === "1";
+  const isFine = value === "fine" || value === 0 || value === "0";
+  const isBad = value === "bad" || value === -1 || value === "-1";
+  return `
+    <div class="goodbad-toggle goodfine-toggle">
+      <button class="goodbad-btn good ${isGood ? "selected" : ""}"
+              data-goodfine="${measure.id}" data-value="good">+</button>
+      <button class="goodbad-btn fine ${isFine ? "selected" : ""}"
+              data-goodfine="${measure.id}" data-value="fine">~</button>
+      <button class="goodbad-btn bad ${isBad ? "selected" : ""}"
+              data-goodfine="${measure.id}" data-value="bad">&minus;</button>
     </div>
   `;
 }
@@ -543,6 +561,27 @@ function wireUpInputHandlers() {
 
       // Update UI immediately
       const container = btn.closest(".goodbad-toggle");
+      container?.querySelectorAll(".goodbad-btn").forEach((b) => {
+        b.classList.toggle("selected", b.dataset.value === newValue);
+      });
+    });
+  });
+
+  // Good/Fine/Bad buttons
+  el.trackList?.querySelectorAll("[data-goodfine]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const measureId = parseInt(btn.dataset.goodfine, 10);
+      const value = btn.dataset.value;
+
+      // Toggle: if already selected, deselect
+      const currentData = trackingData[measureId];
+      const currentValue = currentData?.decryptedValue;
+      const newValue = currentValue === value ? null : value;
+
+      void saveTrackingValue(measureId, newValue);
+
+      // Update UI immediately
+      const container = btn.closest(".goodfine-toggle");
       container?.querySelectorAll(".goodbad-btn").forEach((b) => {
         b.classList.toggle("selected", b.dataset.value === newValue);
       });

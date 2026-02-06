@@ -196,6 +196,7 @@ function renderMeasureModal() {
             <option value="number">Number (e.g. 75.5 kg)</option>
             <option value="text">Text (notes)</option>
             <option value="goodbad">Good/Bad (+/-)</option>
+            <option value="goodfine">Good/Fine/Bad (+/~/−)</option>
             <option value="options">Multiple choice (2-5 options)</option>
             <option value="rating">Rating (1-10)</option>
             <option value="time">Time tracker (start/stop)</option>

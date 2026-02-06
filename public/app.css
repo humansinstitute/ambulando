@@ -1667,6 +1667,12 @@ details summary {
   color: #b91c1c;
 }
 
+.goodbad-btn.fine.selected {
+  background: #fef9c3;
+  border-color: #eab308;
+  color: #854d0e;
+}
+
 /* Options Toggle (Multiple Choice) */
 .options-toggle {
   display: grid;
@@ -2620,6 +2626,10 @@ details summary {
   color: #ef4444;
 }
 
+.results-entry-value.fine {
+  color: #eab308;
+}
+
 .results-entry-value.duration {
   font-variant-numeric: tabular-nums;
   color: var(--accent);
@@ -2734,6 +2744,10 @@ details summary {
   color: #ef4444;
 }
 
+.chart-stats .fine-stat strong {
+  color: #eab308;
+}
+
 /* Line Chart (SVG) */
 .line-chart,
 .rating-chart {
@@ -2770,6 +2784,10 @@ details summary {
 
 .streak-box.bad {
   background: #ef4444;
+}
+
+.streak-box.fine {
+  background: #eab308;
 }
 
 /* Duration Bar Chart */

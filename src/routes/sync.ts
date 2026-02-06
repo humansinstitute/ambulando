@@ -78,7 +78,7 @@ export async function handleSyncPush(req: Request, session: Session | null) {
             m.id,
             session.npub,
             m.name,
-            m.type as "number" | "text" | "goodbad" | "time" | "options" | "rating",
+            m.type as "number" | "text" | "goodbad" | "goodfine" | "time" | "options" | "rating",
             m.encrypted,
             m.sort_order,
             m.config || null
@@ -89,7 +89,7 @@ export async function handleSyncPush(req: Request, session: Session | null) {
           const created = createMeasure(
             session.npub,
             m.name,
-            m.type as "number" | "text" | "goodbad" | "time" | "options" | "rating",
+            m.type as "number" | "text" | "goodbad" | "goodfine" | "time" | "options" | "rating",
             m.encrypted,
             m.sort_order,
             m.config || null
