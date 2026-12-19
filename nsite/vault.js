@@ -1,6 +1,9 @@
 import Dexie from "dexie";
 import * as nip19 from "nostr-tools/nip19";
 
+export class TransientError extends Error {}
+export class AccountChanged extends Error {}
+
 export const types = [
   "number",
   "text",
@@ -146,7 +149,7 @@ export async function openVault(app, signer, deployFor = "") {
   const base = namespace + "/rows-v1/records/";
   const identity = async () => {
     if ((await signer.getPublicKey()) !== pub)
-      throw Error("Signer changed. Lock and reopen Tracker.");
+      throw new AccountChanged("Signer changed. Lock and reopen Tracker.");
   };
   async function signed(url, fields = undefined) {
     await identity();
@@ -176,8 +179,8 @@ export async function openVault(app, signer, deployFor = "") {
     });
     check(event.pubkey === pub);
     const response = await fetch(url, {
+      signal: AbortSignal.timeout(20000),
       method,
-      body,
       credentials: "omit",
       redirect: "error",
       cache: "no-store",
@@ -186,8 +189,12 @@ export async function openVault(app, signer, deployFor = "") {
         "x-flightdeck-pg-app-npub": routing,
         Authorization: "Nostr " + btoa(JSON.stringify(event)),
       },
+    }).catch(() => {
+      throw new TransientError("Connection interrupted.");
     });
     await identity();
+    if ([408, 429].includes(response.status) || response.status >= 500)
+      throw new TransientError("NStack temporarily unavailable.");
     if (
       url === base + "status" &&
       response.status === 404 &&
@@ -206,7 +213,10 @@ export async function openVault(app, signer, deployFor = "") {
           ? "Conflict. Export your draft before reloading remote data."
           : "NStack refused " + action + " (" + response.status + ").",
       );
-    const json = await response.json();
+    const json = JSON.parse(await response.text().catch(() => {
+      throw new TransientError("Connection interrupted.");
+    }));
+    await identity();
     check(json && typeof json === "object");
     return json;
   }
@@ -289,6 +299,7 @@ export async function openVault(app, signer, deployFor = "") {
       syncedAt: Date.now(),
     };
   }
+  let decoded;
   async function decode(row) {
     await identity();
     if (!row.content) return { version: 1, measures: [], entries: [] };
@@ -297,10 +308,12 @@ export async function openVault(app, signer, deployFor = "") {
         row.content.length >= 132 &&
         row.content.length <= 90000,
     );
+    if (decoded?.content === row.content) return decoded.doc;
     const doc = await unpack(await signer.nip44.decrypt(pub, row.content));
     check(doc.scope === base + id);
     await identity();
-    return validate(doc);
+    decoded = { content: row.content, doc: validate(doc) };
+    return doc;
   }
   async function refresh(discard = false) {
     const current = await request("status");
@@ -316,6 +329,10 @@ export async function openVault(app, signer, deployFor = "") {
       ? record(result.rows[0])
       : { key: id, revision: "0", syncedAt: Date.now() };
     check(!old || BigInt(row.revision) >= BigInt(old.revision));
+    if (old && !old.pending && old.revision === row.revision) {
+      check(old.content === row.content);
+      return;
+    }
     if (row.content) await decode(row);
     await replace(old, row);
   }
@@ -368,5 +385,19 @@ export async function openVault(app, signer, deployFor = "") {
   }
   if (status === null) await refresh();
   else await pull();
-  return { db, id, owner, pub, decode, save, refresh, flush, identity };
+  // Serialize remote reads with local saves. replace also guards other tabs.
+  let tail = Promise.resolve();
+  function enqueue(work) {
+    const result = tail.then(work);
+    tail = result.catch(() => {});
+    return result;
+  }
+  return {
+    db, id, owner, pub, decode, identity,
+    save: (previous, draft) => enqueue(() => save(previous, draft)),
+    refresh: (discard = false) => enqueue(async () => {
+      if (!discard) await flush();
+      await pull(discard);
+    }),
+  };
 }

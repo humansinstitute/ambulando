@@ -2,7 +2,7 @@ import Alpine from "@alpinejs/csp";
 import { liveQuery } from "dexie";
 import { renderChartCard, formatDuration } from "../public/charts.js";
 import { legacy } from "./import.js";
-import { openVault, day, types, check } from "./vault.js";
+import { AccountChanged, TransientError, openVault, day, types, check } from "./vault.js";
 
 const $ = (s) => document.querySelector(s);
 const panel = $("#panel");
@@ -47,6 +47,70 @@ let vault,
   tab = "Daily",
   date = day(new Date()),
   generation = 0;
+let timer, syncing = false, paused = false, failures = 0, retryAt = 0;
+let editing = false, deferred;
+panel.addEventListener("input", () => { editing = true; });
+panel.addEventListener("focusout", () => {
+  setTimeout(() => {
+    if (deferred && !editing && !panel.contains(document.activeElement)) refreshUI();
+  }, 0);
+});
+
+function schedule(delay = 30000) {
+  clearTimeout(timer);
+  if (paused || document.hidden || !navigator.onLine) return;
+  timer = setTimeout(() => void sync(), Math.max(delay, retryAt - Date.now()));
+}
+function recovered() {
+  failures = retryAt = 0;
+  paused = false;
+  schedule();
+}
+function failure(e) {
+  if (e instanceof AccountChanged) return lock();
+  if (e instanceof TransientError) {
+    retryAt = Date.now() + Math.min(300000, 2000 * 2 ** failures++);
+    schedule(0);
+    $("#error").textContent = e.message + " Retrying automatically.";
+  } else {
+    paused = true;
+    clearTimeout(timer);
+    $("#error").textContent = e.message + " Automatic sync paused. Use Sync to retry.";
+  }
+}
+async function sync(manual = false) {
+  if (!doc || syncing || (!manual && (paused || document.hidden))) return;
+  if (busy) return schedule(500);
+  syncing = true;
+  try {
+    await vault.refresh();
+    if (failures || paused || manual) $("#error").textContent = "";
+    recovered();
+  } catch (e) {
+    failure(e);
+  } finally {
+    syncing = false;
+  }
+}
+function resume() {
+  if (!doc || document.hidden || syncing) return;
+  if (paused) {
+    void vault.identity().catch(lock);
+    return;
+  }
+  schedule(300);
+}
+window.addEventListener("focus", resume);
+window.addEventListener("pageshow", resume);
+window.addEventListener("online", () => {
+  retryAt = 0;
+  resume();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) clearTimeout(timer);
+  else resume();
+});
+
 async function run(fn) {
   if (busy) return;
   busy = true;
@@ -65,10 +129,20 @@ function mutate(change) {
   return run(async () => {
     const draft = structuredClone(doc);
     change(draft);
-    await vault.save(row, draft);
+    try {
+      await vault.save(row, draft);
+      recovered();
+    } catch (e) {
+      failure(e);
+    }
   });
 }
 function refreshUI() {
+  editing = false;
+  if (deferred) {
+    ({ row, doc } = deferred);
+    deferred = null;
+  }
   $("main").hidden = !doc;
   $("#open").hidden = !!doc;
   $("#lock").hidden = !doc;
@@ -176,7 +250,7 @@ function measures() {
     const s = card(m.name);
     s.append(
       node("p", labels[types.indexOf(m.type)]),
-      button("Edit", () => s.replaceChildren(edit(m))),
+      button("Edit", () => { editing = true; s.replaceChildren(edit(m)); }),
     );
     for (const delta of [-1, 1])
       if (doc.measures[i + delta])
@@ -296,6 +370,7 @@ function timers() {
         node("span", local(e.value.start).replace("T", " ")),
         duration,
         button("Edit", () => {
+          editing = true;
           const start = input("datetime-local", local(e.value.start)),
             end = input(
               "datetime-local",
@@ -405,10 +480,22 @@ function login(deployFor = "") {
         try {
           const snapshot = await vault.decode(item);
           if (token !== generation) return;
+          const first = !doc;
+          if (!first && !row.pending && !item.pending &&
+              (editing || panel.querySelector("input:focus, textarea:focus"))) {
+            deferred = { row: item, doc: snapshot };
+            store.status = "New data available. Finish editing or change tabs to view it.";
+            return;
+          }
+          deferred = null;
           row = item;
           doc = snapshot;
           refreshUI();
+          if (first) schedule(item.pending ? 300 : 30000);
         } catch {
+          if (token !== generation) return;
+          deferred = null;
+          clearTimeout(timer);
           doc = null;
           panel.replaceChildren();
           refreshUI();
@@ -420,20 +507,10 @@ function login(deployFor = "") {
     });
   });
 }
-$("#sync").onclick = () =>
-  run(async () => {
-    await vault.flush();
-    await vault.refresh();
-  });
-window.addEventListener("online", () => {
-  if (doc) $("#sync").click();
-});
-document.addEventListener("visibilitychange", () => {
-  if (doc && !document.hidden) void vault.identity().catch(lock);
-});
+$("#sync").onclick = () => void sync(true);
 $("#discard").onclick = () => {
   if (confirm("Discard your unsynced changes and load the saved copy?"))
-    void run(() => vault.refresh(true));
+    void run(async () => { await vault.refresh(true); recovered(); });
 };
 $("#export").onclick = () =>
   run(async () => {
