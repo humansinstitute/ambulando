@@ -4,7 +4,7 @@ The private single-page build targets `tracker.ambulando`. It contains Daily, Ti
 
 ## Add a measure
 
-Sign in and open Measures → New measure. Enter a name, choose a type and tap Add measure. Earlier builds show the type as a dropdown labelled Number. An existing measure with entries keeps its type.
+Sign in, tap the round avatar at the top right and open Manage measures → New measure. Enter a name, choose a type and tap Add measure. Earlier builds show the type as a dropdown labelled Number. An existing measure with entries keeps its type.
 
 - For a number, choose Number and log it in Daily.
 - For a yes/no question, tap True/False. This creates a Multiple choice measure with `True, False`. Tap the answer in Daily. Good / Bad also provides two fixed choices.
@@ -12,7 +12,9 @@ Sign in and open Measures → New measure. Enter a name, choose a type and tap A
 
 ## Daily check-in
 
-Daily shows progress for the selected date. Tap an answer or Save to advance after sync to the next unanswered measure, wrapping to skipped items. The numeric stepper stays in place for repeated adjustments. Tap any answered measure to correct it. Ratings run from 1 (lowest) to 10 (highest). Custom choices retain their original labels.
+The avatar is a local pattern based on your public account ID. Tap it to switch between Daily, Timers, Manage measures and Results, or to sync, back up and lock the journal.
+
+Daily shows progress for the selected date. Tap an answer or Save to advance after sync to the next unanswered measure, wrapping to skipped items. The numeric stepper stays in place for repeated adjustments. Tap any answered measure to correct it. Ratings run from 1 (lowest) to 10 (highest). Custom choices retain their original labels. Swipe along the row or tab through choices when they extend beyond the screen. Underlining marks the selected answer.
 
 Streaks always use today's local date. Any nonblank daily answer counts once per day, including zero, False and Bad. Each measure also has its own streak. The current run can end today or yesterday. Best includes all runs through today. Changing the date lets you fill gaps. Fasting and other timers stay separate.
 

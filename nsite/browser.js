@@ -29,7 +29,7 @@ let denied = false,
   lose = false,
   last;
 const mobile = Bun.env.DEVICE !== "desktop";
-const width = mobile ? 360 : 1280;
+const width = mobile ? 320 : 1280;
 const press = mobile ? "tap" : "click";
 try {
   async function device() {
@@ -194,7 +194,15 @@ try {
     await p.goto("https://tracker.ambulando/");
     await open();
   };
-  const click = (name) => p.getByRole("button", { name, exact: true })[press]();
+  const menu = async (page) => {
+    if (await page.locator("#avatar").count() && !await page.locator("#account").isVisible())
+      await page.locator("#avatar")[press]();
+  };
+  const click = async (name) => {
+    if (["Daily", "Measures", "Timers", "Results", "Discard draft"].includes(name)) await menu(p);
+    const label = name === "Measures" && served === html ? "Manage measures" : name;
+    await p.getByRole("button", { name: label, exact: true })[press]();
+  };
   const wait = (text) => p.getByText(text, { exact: false }).first().waitFor();
   const saved = (n) => wait("Saved · Revision " + n);
   const open = () => click("Sign in with Ambulando");
@@ -243,7 +251,7 @@ try {
     if (type === "options")
       await p
         .getByPlaceholder("2–5 choices, comma separated")
-        .fill("Tea, Coffee");
+        .fill("Tea, A very long answer with several words, Coffee");
     await click("Add measure");
   };
   await add("Sleep", "goodfine");
@@ -259,6 +267,10 @@ try {
     await p.getByRole("button", { name: "fine" }).getAttribute("aria-pressed"),
     "true",
   );
+  if (Bun.env.PREVIEW) {
+    await menu(p);
+    await p.screenshot({ path: Bun.env.PREVIEW + "-menu.png" });
+  }
   await click("Measures");
   assert.equal(await p.getByRole("radio").count(), 9);
   await add("Overnight fast", "fasting");
@@ -296,10 +308,15 @@ try {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
   assert.ok(await p.locator(".answers button").evaluateAll((buttons) =>
     buttons.every((button) => button.getBoundingClientRect().height >= 48)));
+  assert.ok(await p.locator(".answers").evaluateAll(groups => groups.every(group =>
+    new Set(Array.from(group.children, el => el.getBoundingClientRect().top)).size === 1 &&
+    Array.from(group.children).every(el => getComputedStyle(el).whiteSpace === "nowrap"))));
   await click("9");
   await saved(++rev);
   await wait("4 of 7 logged");
   assert.equal(await p.locator("section:focus").getAttribute("aria-label"), "options");
+  if (Bun.env.PREVIEW) await p.screenshot({ path: Bun.env.PREVIEW + "-all.png", fullPage: true });
+  if (mobile) await p.locator(".metric[aria-label=options] .scroll-hint").waitFor();
   await click("Coffee");
   await saved(++rev);
   await click("True");
@@ -310,7 +327,7 @@ try {
   await p.getByRole("button", { name: "bad", exact: true }).last().click();
   await saved(++rev);
   await wait("7 of 7 logged · Complete");
-  await wait("Daily streak · Current 1 · Best 1 days");
+  await wait("Daily streak · 1 day · Best 1");
   await click("‹");
   await wait("0 of 7 logged");
   await click("Today");
@@ -350,8 +367,10 @@ try {
   await other.getByText("New data available", {exact: false}).waitFor();
   assert.equal(await note.inputValue(), "unfinished");
   assert(await note.evaluate(el => el === document.activeElement));
+  await menu(other);
   await other.getByText("Results", { exact: true })[press]();
   await other.getByText("Saved · Revision " + rev).waitFor();
+  await menu(other);
   await other.getByText("Daily", { exact: true })[press]();
   assert.equal(await number.inputValue(), "3");
 
@@ -374,14 +393,17 @@ try {
   await other.getByText("Conflict.", {exact: false}).waitFor();
   await other.clock.fastForward(61000);
   await other.getByText("Conflict.", {exact: false}).waitFor();
+  await menu(other);
   await other.getByText("Discard draft")[press]();
   await other.getByText("Saved · Revision " + rev).waitFor();
   denied = true;
+  await menu(other);
   await other.locator("#sync")[press]();
   await other.getByText("Automatic sync paused", {exact: false}).waitFor();
   denied = false;
   await other.clock.fastForward(61000);
   await other.getByText("Automatic sync paused", {exact: false}).waitFor();
+  await menu(other);
   await other.locator("#sync")[press]();
   await other.locator("#error").waitFor({state:"hidden"});
   await other.evaluate(() => {
@@ -410,6 +432,21 @@ try {
   await saved(0);
   await wait("Start by adding");
   assert.equal(await p.getByText("Sleep").count(), 0);
+  if (Bun.env.PREVIEW) {
+    await click("Measures");
+    for (const [i, name] of ["Booze", "Sleep", "Energy"].entries()) {
+      await add(name, "goodfine");
+      await saved(i + 1);
+    }
+    await click("Daily");
+    await p.locator(".bad").first()[press]();
+    await saved(4);
+    await p.locator(".good").nth(1)[press]();
+    await saved(5);
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await p.waitForTimeout(200);
+    await p.screenshot({ path: Bun.env.PREVIEW + ".png" });
+  }
   assert.deepEqual(errors, []);
   console.log("Tracker browser workflows passed");
 } finally {
