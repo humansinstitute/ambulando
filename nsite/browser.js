@@ -29,17 +29,18 @@ let denied = false,
   lose = false,
   last;
 try {
-  const p = await browser.newPage({ acceptDownloads: false, isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
-  p.setDefaultTimeout(3000);
-  p.on("pageerror", (e) => {
+  const context = await browser.newContext({ acceptDownloads: false, isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
+  context.setDefaultTimeout(3000);
+  context.on("weberror", (event) => {
+    const e = event.error();
     errors.push(e.message);
     console.error(e.message);
   });
-  p.on("console", (m) => {
+  context.on("console", (m) => {
     if (m.type() === "error") console.log(m.text().slice(0, 180));
   });
-  p.on("dialog", (d) => d.accept());
-  await p.addInitScript(() => {
+  context.on("dialog", (d) => d.accept());
+  await context.addInitScript(() => {
     const pub = () => localStorage.actor || "11".repeat(32);
     window.nostr = {
       getPublicKey: pub,
@@ -59,13 +60,13 @@ try {
   });
   const locked = await page("");
   assert(!/credits|invoice|lightning/i.test(locked));
-  await p.route("https://locked.invalid/**", (r) =>
+  await context.route("https://locked.invalid/**", (r) =>
     r.fulfill({ contentType: "text/html", body: locked }),
   );
-  await p.route("https://tracker.ambulando/**", (r) =>
+  await context.route("https://tracker.ambulando/**", (r) =>
     r.fulfill({ contentType: "text/html", body: served }),
   );
-  await p.route("https://sb4.otherstuff.studio/**", async (r) => {
+  await context.route("https://sb4.otherstuff.studio/**", async (r) => {
     const req = r.request(),
       body = req.postData() ? req.postDataJSON() : null,
       action = req.url().split("/").pop();
@@ -179,7 +180,14 @@ try {
     }
     return send({ operation_id: body.operation_id, results: [saved] });
   });
-  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  let p = await context.newPage();
+  const restart = async () => {
+    await p.close();
+    p = await context.newPage();
+    await p.goto("https://tracker.ambulando/");
+    await open();
+  };
+  const click = (name) => p.getByRole("button", { name, exact: true }).tap();
   const wait = (text) => p.getByText(text, { exact: false }).first().waitFor();
   const saved = (n) => wait("Saved · Revision " + n);
   const open = () => click("Sign in with Ambulando");
@@ -216,11 +224,19 @@ try {
   const add = async (name, type) => {
     await p.getByPlaceholder("Measure name").fill(name);
     if (served !== html) await p.locator("select").selectOption(type);
-    else await p.locator('input[type=radio][value="' + type + '"]').tap();
+    else {
+      const label = { number: "Number", boolean: "True/False", fasting: "Fasting" }[type];
+      const radio = label
+        ? p.getByRole("radio", { name: label, exact: true })
+        : p.locator('input[type=radio][value="' + type + '"]');
+      await radio.tap();
+      assert.ok(await radio.isChecked());
+      assert.equal(await p.getByPlaceholder("Measure name").inputValue(), name);
+    }
     if (type === "options")
       await p
         .getByPlaceholder("2–5 choices, comma separated")
-        .fill("True, False");
+        .fill("Tea, Coffee");
     await click("Add measure");
   };
   await add("Sleep", "goodfine");
@@ -237,14 +253,13 @@ try {
     "true",
   );
   await click("Measures");
-  assert.equal(await p.getByRole("radio").count(), 7);
-  await add("Fasting", "time");
+  assert.equal(await p.getByRole("radio").count(), 9);
+  await add("Overnight fast", "fasting");
   await saved(3);
   await click("Timers");
   await click("Start");
   await saved(4);
-  await p.reload();
-  await open();
+  await restart();
   await saved(4);
   await click("Timers");
   await click("Stop");
@@ -257,6 +272,8 @@ try {
     await add(type, type);
     await saved(++rev);
   }
+  await add("Did I walk?", "boolean");
+  await saved(++rev);
   await click("Daily");
   await click("+");
   await saved(++rev);
@@ -269,19 +286,23 @@ try {
   await saved(++rev);
   await click("9");
   await saved(++rev);
+  await click("Coffee");
+  await saved(++rev);
+  await click("True");
+  await saved(++rev);
   await click("False");
   await saved(++rev);
   await p.getByRole("button", { name: "bad", exact: true }).last().click();
   await saved(++rev);
-  await p.reload();
-  await open();
+  await restart();
   await saved(rev);
+  await wait("Did I walk?");
   assert.equal(await p.locator('input[type="number"]').inputValue(), "1");
   assert.equal(await p.locator("textarea").inputValue(), "<img onerror=alert(1)>");
-  for (const name of ["fine", "bad", "False", "9"])
+  for (const name of ["fine", "bad", "False", "Coffee", "9"])
     assert.equal(await p.getByRole("button", {name, exact: true}).last().getAttribute("aria-pressed"), "true");
   await click("Timers");
-  await wait("Fasting");
+  await wait("Overnight fast");
   await p.getByRole("button", {name: "Start", exact: true}).waitFor();
   await p.locator("section strong").waitFor();
   await click("Results");
