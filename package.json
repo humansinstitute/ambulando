@@ -11,9 +11,11 @@
     "lint:fix": "eslint . --fix && node scripts/check-inline-js.js"
   },
   "dependencies": {
+    "@alpinejs/csp": "^3.17.6",
     "applesauce-core": "4.0.0",
     "applesauce-relay": "4.0.0",
     "bun-types": "latest",
+    "dexie": "^4.4.7",
     "nostr-tools": "2.7.2",
     "rxjs": "7.8.1"
   },
@@ -25,6 +27,7 @@
     "eslint": "^9.39.1",
     "eslint-import-resolver-typescript": "^4.4.4",
     "eslint-plugin-import": "^2.32.0",
-    "eslint-plugin-n": "^17.23.1"
+    "eslint-plugin-n": "^17.23.1",
+    "playwright-core": "1.61.1"
   }
 }
