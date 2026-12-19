@@ -1,7 +1,7 @@
 // Service Worker for Three Things
 // Caches external libraries and app assets
 
-const CACHE_NAME = "three-things-v18";
+const CACHE_NAME = "three-things-v19";
 
 // External libraries to cache
 const EXTERNAL_LIBS = [
@@ -54,6 +54,7 @@ const LOCAL_ASSETS = [
   "/tracker.js",
   "/measures.js",
   "/results.js",
+  "/charts.js",
   "/ui.js",
   "/favicon.png",
   "/manifest.webmanifest",
