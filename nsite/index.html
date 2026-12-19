@@ -4,11 +4,12 @@
 <title>Tracker</title><style>THEME
 body{max-width:720px;margin:auto;padding:22px 16px 60px}h1,h2{font-family:Georgia,serif}h1{font-size:36px;margin:8px 0}
 header,nav,.line,form,footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-header{justify-content:space-between}button,input,textarea,select{box-sizing:border-box;max-width:100%;border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:10px;font:inherit;color:inherit}
+header{justify-content:space-between}button,input,textarea{box-sizing:border-box;max-width:100%;border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:10px;font:inherit;color:inherit}
 button{cursor:pointer}button:hover{border-color:var(--accent)}button[aria-pressed=true],button.primary{background:#42634e;color:white}
 button:disabled{opacity:.5}section{background:var(--surface);padding:16px;border-radius:14px;margin:12px 0;box-shadow:var(--shadow-soft);overflow-wrap:anywhere}
 strong{flex:1}textarea{width:100%}small,summary{color:var(--muted)}summary{cursor:pointer;margin:14px 0}
 nav{margin:20px 0}nav button{flex:1}#error{color:#992920}#owner{overflow-wrap:anywhere}fieldset{border:none;padding:0;margin:0;min-width:0}
+.types{width:100%;margin:0}.types legend{font-weight:bold}.types label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.types input{accent-color:#42634e;width:18px;height:18px}.types small{display:block;margin:6px 0}
 </style></head><body x-data>
 <header><h1>Tracker</h1><button id="lock" hidden>Lock</button></header>
 <small id="owner">A private daily journal for habits, notes and time.</small>

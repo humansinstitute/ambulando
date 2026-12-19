@@ -118,35 +118,46 @@ function measures() {
   function edit(m) {
     const form = node("form"),
       name = input("text", m?.name),
-      select = node("select"),
+      group = node("fieldset", "", "types"),
       options = input("text", m?.options?.join(", "));
     name.placeholder = "Measure name";
     name.required = true;
     name.maxLength = 256;
     options.placeholder = "2–5 choices, comma separated";
-    types.forEach((type, i) => select.add(new Option(labels[i], type)));
-    select.value = m?.type || "number";
-    select.disabled = !!m && doc.entries.some((e) => e.measure === m.id);
-    select.onchange = () => {
-      options.hidden = select.value !== "options";
-    };
-    select.onchange();
+    group.append(node("legend", "Measure type"));
+    group.disabled = !!m && doc.entries.some((e) => e.measure === m.id);
+    options.hidden = m?.type !== "options";
+    types.forEach((type, i) => {
+      const label = node("label");
+      const radio = input("radio", type);
+      radio.name = "measureType";
+      radio.checked = type === (m?.type || "number");
+      radio.onchange = () => {
+        options.hidden = type !== "options";
+      };
+      label.append(radio, labels[i]);
+      group.append(label);
+    });
+    group.append(node("small", group.disabled
+      ? "Type is locked because this measure has entries."
+      : "For True / False, choose Multiple choice and enter True, False. For fasting, choose Time and use Start and Stop in Timers."));
     form.append(
       name,
-      select,
+      group,
       options,
       node("button", m ? "Save changes" : "Add measure", "primary"),
     );
     form.onsubmit = (e) => {
       e.preventDefault();
       void mutate((d) => {
+        const type = form.elements.namedItem("measureType").value;
         const item = {
           ...m,
           id: m?.id || uuid(),
           name: name.value.trim(),
-          type: select.value,
+          type,
           options:
-            select.value === "options"
+            type === "options"
               ? options.value.split(",").map((x) => x.trim())
               : [],
         };
