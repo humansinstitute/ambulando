@@ -127,7 +127,9 @@ function measures() {
     group.append(node("legend", "Measure type"));
     group.disabled = !!m && doc.entries.some((e) => e.measure === m.id);
     options.hidden = m?.type !== "options";
-    types.forEach((type, i) => {
+    const choices = types.map((type, i) => [type, labels[i]]);
+    if (!m) choices.splice(1, 0, ["boolean", "True/False"], ["fasting", "Fasting"]);
+    choices.forEach(([type, title]) => {
       const label = node("label");
       const radio = input("radio", type);
       radio.name = "measureType";
@@ -135,12 +137,12 @@ function measures() {
       radio.onchange = () => {
         options.hidden = type !== "options";
       };
-      label.append(radio, labels[i]);
+      label.append(radio, title);
       group.append(label);
     });
     group.append(node("small", group.disabled
       ? "Type is locked because this measure has entries."
-      : "For True / False, choose Multiple choice and enter True, False. For fasting, choose Time and use Start and Stop in Timers."));
+      : "Log choices in Daily. Start and stop timers in Timers."));
     form.append(
       name,
       group,
@@ -150,14 +152,16 @@ function measures() {
     form.onsubmit = (e) => {
       e.preventDefault();
       void mutate((d) => {
-        const type = form.elements.namedItem("measureType").value;
+        const selection = form.elements.namedItem("measureType").value;
+        const type = selection === "boolean" ? "options" : selection === "fasting" ? "time" : selection;
         const item = {
           ...m,
           id: m?.id || uuid(),
           name: name.value.trim(),
           type,
-          options:
-            type === "options"
+          options: selection === "boolean"
+            ? ["True", "False"]
+            : type === "options"
               ? options.value.split(",").map((x) => x.trim())
               : [],
         };
