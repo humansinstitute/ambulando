@@ -29,6 +29,7 @@ let denied = false,
   lose = false,
   last;
 try {
+  async function device() {
   const context = await browser.newContext({ acceptDownloads: false, isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
   context.setDefaultTimeout(3000);
   context.on("weberror", (event) => {
@@ -180,6 +181,9 @@ try {
     }
     return send({ operation_id: body.operation_id, results: [saved] });
   });
+  return context;
+  }
+  const context = await device();
   let p = await context.newPage();
   const restart = async () => {
     await p.close();
@@ -223,7 +227,7 @@ try {
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
   const add = async (name, type) => {
     await p.getByPlaceholder("Measure name").fill(name);
-    if (served !== html) await p.locator("select").selectOption(type);
+    if (await p.locator("select").count()) await p.locator("select").selectOption(type);
     else {
       const label = { number: "Number", boolean: "True/False", fasting: "Fasting" }[type];
       const radio = label
@@ -309,14 +313,67 @@ try {
   await wait("Frequency");
   assert.equal(await p.locator("img").count(), 0);
   await click("Daily");
+  const second = await device();
+  const other = await second.newPage();
+  await other.clock.install();
+  await other.goto("https://tracker.ambulando/");
+  await other.locator("#open").tap();
+  const number = other.locator('input[type="number"]');
+  await number.waitFor();
+  await click("+");
+  await saved(++rev);
+  await other.clock.fastForward(31000);
+  await other.getByText("Saved · Revision " + rev).waitFor();
+  assert.equal(await number.inputValue(), "2");
+  const note = other.locator("textarea");
+  await note.fill("unfinished");
+  await click("+");
+  await saved(++rev);
+  await other.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await other.getByText("New data available", {exact: false}).waitFor();
+  assert.equal(await note.inputValue(), "unfinished");
+  assert(await note.evaluate(el => el === document.activeElement));
+  await other.getByText("Results", { exact: true }).tap();
+  await other.getByText("Saved · Revision " + rev).waitFor();
+  await other.getByText("Daily", { exact: true }).tap();
+  assert.equal(await number.inputValue(), "3");
+
   lose = true;
   await click("+");
   await wait("Encrypted draft pending");
   await p.reload();
   await open();
-  await wait("Encrypted draft pending");
-  await click("Sync");
   await saved(++rev);
+  lose = true;
+  await click("+");
+  await wait("Retrying automatically");
+  await saved(++rev);
+  await context.setOffline(true);
+  await click("+");
+  await wait("Encrypted draft pending");
+  await context.setOffline(false);
+  await saved(++rev);
+  await other.getByRole("button", {name: "+", exact: true}).tap();
+  await other.getByText("Conflict.", {exact: false}).waitFor();
+  await other.clock.fastForward(61000);
+  await other.getByText("Conflict.", {exact: false}).waitFor();
+  await other.getByText("Discard draft").tap();
+  await other.getByText("Saved · Revision " + rev).waitFor();
+  denied = true;
+  await other.locator("#sync").tap();
+  await other.getByText("Automatic sync paused", {exact: false}).waitFor();
+  denied = false;
+  await other.clock.fastForward(61000);
+  await other.getByText("Automatic sync paused", {exact: false}).waitFor();
+  await other.locator("#sync").tap();
+  await other.locator("#error").waitFor({state:"hidden"});
+  await other.evaluate(() => {
+    localStorage.actor = "22".repeat(32);
+    window.dispatchEvent(new Event("focus"));
+  });
+  await other.locator("#open").waitFor();
+  assert.equal(await other.getByText("Sleep").count(), 0);
+  await second.close();
   rows.values().next().value.revision = String(++rev);
   await click("+");
   await wait("Conflict.");

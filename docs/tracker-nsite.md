@@ -14,7 +14,7 @@ Sign in and open Measures → New measure. Enter a name, choose a type and tap A
 
 Run `bun install`, `bun run lint`, `bun run nsite:types`, `bun test` and `bun run nsite:test`. The browser check uses Playwright Chromium. Set `CHROMIUM` to an installed Chromium executable if needed. It simulates the signer and NStack, checks request paths and payload hashes, and exercises reload, denial, cross-owner responses, lost receipts and conflicts. It does not prove real signing, encryption, CORS or installation.
 
-Run `bun run nsite:build` with zip and unzip on PATH. It prints the private output directory and SHA-256. The archive contains root-level `index.html` and `nsite.json`. Run `bun nsite/browser.js PATH_TO_ZIP` to verify that the packaged page matches the tested build. To test an upgrade on a touch viewport, run `bun nsite/browser.js PATH_TO_ZIP PREVIOUS_DROPDOWN_ZIP`. The test saves a mock entry before switching packages at the same origin and checks all seven types and both shortcuts after closing and reopening the tab. The manifest requests only the sb4 HTTPS origin.
+Run `bun run nsite:build` with zip and unzip on PATH. It prints the private output directory and SHA-256. The archive contains root-level `index.html` and `nsite.json`. Run `bun nsite/browser.js PATH_TO_ZIP` to verify that the packaged page matches the tested build. To test an upgrade on a touch viewport, run `bun nsite/browser.js PATH_TO_ZIP PREVIOUS_ZIP`. The test saves a mock entry before switching packages at the same origin and checks all seven types and both shortcuts after closing and reopening the tab. The manifest requests only the sb4 HTTPS origin.
 
 ## First sign-in and deployment
 
@@ -29,7 +29,9 @@ The default data namespace is the NIP-19 npub encoding of SHA-256 over the UTF-8
 
 Each owner has one mutable row keyed by lowercase public hex plus .tracker. The authenticated query requests two rows and rejects additional rows or pagination. NStack sees identity, ciphertext size, timing and revision. The scoped document is gzip compressed, base64 encoded and self-encrypted. The limits are 1,000,000 JSON bytes and 48,000 compressed bytes. Oversized saves fail before upload. Every edit rewrites the snapshot. No background push or automatic merge is provided.
 
-Opening requires online status. Sync on demand or reconnect retries a single pending encrypted Dexie draft with the same UUID, ciphertext and original revision. Pending data blocks further edits. A conflict keeps the local draft. Save an encrypted backup before discarding it to fetch remote changes. Backups require the same scope and signer. There is no key recovery. Use Lock to close the local view.
+Opening requires online access. Tracker checks for changes on return, focus and reconnect, then every 30 seconds while visible. Sync checks immediately. Unchanged revisions leave the screen alone. A focused field delays a redraw until blur. If a new revision arrives during an edit, copy the unsaved input and switch tabs to load the new data before reapplying it.
+
+A pending encrypted Dexie draft retries on sign-in, reconnect or Sync with the same UUID, ciphertext and original revision. Transient failures retry after two seconds, doubling up to five minutes while visible. Denial or conflict pauses automatic sync until manual recovery. Pending data blocks further edits. A conflict keeps the local draft. Save an encrypted backup before discarding it to fetch remote changes. Backups require the same scope and signer. There is no key recovery. Use Lock to close the local view.
 
 ## Optional legacy transfer
 
