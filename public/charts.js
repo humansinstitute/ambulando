@@ -231,7 +231,7 @@ function renderDurationChart(data) {
       // Calculate seconds of "on time" for this day
       const periodStart = current > dayStart ? current : dayStart;
       const periodEnd = end < dayEnd ? end : dayEnd;
-      const secondsOn = Math.max(0, Math.floor((periodEnd - periodStart) / 1000));
+      const secondsOn = Math.max(0, Math.floor((periodEnd.getTime() - periodStart.getTime()) / 1000));
 
       onTimeByDate.set(dateStr, (onTimeByDate.get(dateStr) || 0) + secondsOn);
 

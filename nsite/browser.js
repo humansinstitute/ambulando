@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { npubEncode } from "nostr-tools/nip19";
+import { page } from "./build.js";
+import { routing } from "./vault.js";
+
+const app = npubEncode("ab".repeat(32)),
+  html = await page(app);
+const browser = await chromium.launch({ executablePath: Bun.env.CHROMIUM });
+const rows = new Map(),
+  errors = [];
+let denied = false,
+  wrong = false,
+  lose = false,
+  last;
+try {
+  const p = await browser.newPage({ acceptDownloads: false });
+  p.setDefaultTimeout(3000);
+  p.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.message);
+  });
+  p.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 180));
+  });
+  p.on("dialog", (d) => d.accept());
+  await p.addInitScript(() => {
+    const pub = () => localStorage.actor || "11".repeat(32);
+    window.nostr = {
+      getPublicKey: pub,
+      signEvent: (e) => ({ ...e, pubkey: pub() }),
+      nip44: {
+        encrypt: (key, msg) =>
+          "Ag" +
+          "A".repeat(130) +
+          btoa(unescape(encodeURIComponent(key + msg))),
+        decrypt: (key, msg) => {
+          const data = decodeURIComponent(escape(atob(msg.slice(132))));
+          if (!data.startsWith(key)) throw Error("wrong recipient");
+          return data.slice(64);
+        },
+      },
+    };
+  });
+  const locked = await page();
+  assert(!/credits|invoice|lightning/i.test(locked));
+  await p.route("https://locked.invalid/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: locked }),
+  );
+  await p.route("https://tracker.ambulando/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: html }),
+  );
+  await p.route("https://sb4.otherstuff.studio/**", async (r) => {
+    const req = r.request(),
+      body = req.postDataJSON(),
+      action = req.url().split("/").pop();
+    assert(req.url().endsWith("/apps/" + app + "/rows-v1/records/" + action));
+    assert.equal(req.headers()["x-flightdeck-pg-app-npub"], routing);
+    const event = JSON.parse(atob(req.headers().authorization.slice(6)));
+    assert.equal(event.kind, 27235);
+    assert.deepEqual(event.tags, [
+      ["u", req.url()],
+      ["method", "POST"],
+      [
+        "payload",
+        new Bun.CryptoHasher("sha256").update(req.postData()).digest("hex"),
+      ],
+    ]);
+    const owner = npubEncode(event.pubkey);
+    const send = (json) => r.fulfill({ json: { version: 1, ...json } });
+    if (denied) return r.fulfill({ status: 403 });
+    if (action === "status")
+      return send({ available: true, append_only: false });
+    assert.equal(body.owner_npub, owner);
+    const old = rows.get(owner);
+    if (action === "query")
+      return send({
+        rows: wrong ? [...rows.values()] : old ? [old] : [],
+        has_more: false,
+        next_after: null,
+      });
+    assert.equal(action, "mutate");
+    const op = body.operations[0];
+    assert.equal(op.row_id, event.pubkey + ".tracker");
+    assert(!req.postData().includes("Sleep"));
+    if (last?.operation_id === body.operation_id) {
+      assert.deepEqual(body, last);
+      return send({ operation_id: body.operation_id, results: [old] });
+    }
+    if ((old?.revision || "0") !== op.expected_revision)
+      return r.fulfill({ status: 409 });
+    const saved = {
+      owner_npub: owner,
+      row_id: op.row_id,
+      revision: String(Number(op.expected_revision) + 1),
+      data: op.data,
+      deleted: false,
+    };
+    rows.set(owner, saved);
+    last = body;
+    if (lose) {
+      lose = false;
+      return r.abort();
+    }
+    return send({ operation_id: body.operation_id, results: [saved] });
+  });
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  const wait = (text) => p.getByText(text, { exact: false }).first().waitFor();
+  const saved = (n) => wait("Saved · Revision " + n);
+  const open = () => click("Sign in with Ambulando");
+  await p.goto("https://locked.invalid/");
+  await open();
+  await wait("namespace is not configured");
+  await p.goto("https://tracker.ambulando/");
+  await open();
+  await saved(0);
+  await click("Measures");
+  const add = async (name, type) => {
+    await p.getByPlaceholder("Measure name").fill(name);
+    await p.locator("select").selectOption(type);
+    if (type === "options")
+      await p
+        .getByPlaceholder("2–5 choices, comma separated")
+        .fill("tea,coffee");
+    await click("Add measure");
+  };
+  await add("Sleep", "goodfine");
+  await saved(1);
+  await click("Daily");
+  await click("fine");
+  await saved(2);
+  await p.reload();
+  await open();
+  await saved(2);
+  assert.equal(
+    await p.getByRole("button", { name: "fine" }).getAttribute("aria-pressed"),
+    "true",
+  );
+  await click("Measures");
+  await add("Walk", "time");
+  await saved(3);
+  await click("Timers");
+  await click("Start");
+  await saved(4);
+  await p.reload();
+  await open();
+  await saved(4);
+  await click("Timers");
+  await click("Stop");
+  await saved(5);
+  await click("Results");
+  await wait("30-Day Streak");
+  await click("Measures");
+  let rev = 5;
+  for (const type of ["number", "text", "rating", "options", "goodbad"]) {
+    await add(type, type);
+    await saved(++rev);
+  }
+  await click("Daily");
+  await click("+");
+  await saved(++rev);
+  await p.locator("textarea").fill("<img onerror=alert(1)>");
+  await p
+    .locator("section")
+    .filter({ has: p.locator("textarea") })
+    .getByText("Save")
+    .click();
+  await saved(++rev);
+  await click("9");
+  await saved(++rev);
+  await click("coffee");
+  await saved(++rev);
+  await p.getByRole("button", { name: "bad", exact: true }).last().click();
+  await saved(++rev);
+  await click("Results");
+  await wait("Frequency");
+  assert.equal(await p.locator("img").count(), 0);
+  await click("Daily");
+  lose = true;
+  await click("+");
+  await wait("Encrypted draft pending");
+  await p.reload();
+  await open();
+  await wait("Encrypted draft pending");
+  await click("Sync");
+  await saved(++rev);
+  rows.values().next().value.revision = String(++rev);
+  await click("+");
+  await wait("Conflict.");
+  await click("Discard draft");
+  await saved(rev);
+  await p.evaluate(() => (localStorage.actor = "22".repeat(32)));
+  await p.reload();
+  wrong = true;
+  await open();
+  await wait("Invalid Tracker");
+  wrong = false;
+  denied = true;
+  await open();
+  await wait("403");
+  denied = false;
+  await open();
+  await saved(0);
+  await wait("Start by adding");
+  assert.equal(await p.getByText("Sleep").count(), 0);
+  assert.deepEqual(errors, []);
+  console.log("Tracker browser workflows passed");
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,443 @@
+import Alpine from "@alpinejs/csp";
+import { liveQuery } from "dexie";
+import { renderChartCard, formatDuration } from "../public/charts.js";
+import { legacy } from "./import.js";
+import { openVault, day, types, check } from "./vault.js";
+
+const $ = (s) => document.querySelector(s);
+const panel = $("#panel");
+const labels = [
+  "Number",
+  "Text",
+  "Good / Bad",
+  "Good / Fine / Bad",
+  "Multiple choice",
+  "Rating",
+  "Time",
+];
+const tabs = ["Daily", "Timers", "Measures", "Results"];
+const now = () => new Date().toISOString();
+const uuid = () => crypto.randomUUID();
+function node(tag, text = "", cls = "") {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  n.className = cls;
+  return n;
+}
+function input(type, value = "") {
+  const n = node("input");
+  n.type = type;
+  n.value = value;
+  return n;
+}
+function button(text, click, selected = false) {
+  const n = node("button", text);
+  n.type = "button";
+  n.onclick = click;
+  n.setAttribute("aria-pressed", String(selected));
+  return n;
+}
+Alpine.store("tracker", { status: "" });
+Alpine.start();
+const store = Alpine.store("tracker");
+let vault,
+  row,
+  doc,
+  busy = false,
+  tab = "Daily",
+  date = day(new Date()),
+  generation = 0;
+async function run(fn) {
+  if (busy) return;
+  busy = true;
+  $("#error").textContent = "";
+  panel.disabled = true;
+  try {
+    await fn();
+  } catch (e) {
+    $("#error").textContent = e.message;
+  } finally {
+    busy = false;
+    panel.disabled = !doc || !!row?.pending;
+  }
+}
+function mutate(change) {
+  return run(async () => {
+    const draft = structuredClone(doc);
+    change(draft);
+    await vault.save(row, draft);
+  });
+}
+function refreshUI() {
+  $("main").hidden = !doc;
+  $("#open").hidden = !!doc;
+  $("#lock").hidden = !doc;
+  if (!doc) return;
+  $("#owner").textContent = vault.owner;
+  store.status = row.pending
+    ? "Encrypted draft pending. Sync to retry."
+    : "Saved · Revision " + row.revision;
+  $("#discard").hidden = !row.pending;
+  $("#restore").hidden = !!doc.measures.length || !!row.pending;
+  panel.disabled = busy || !!row.pending;
+  $("nav").replaceChildren(
+    ...tabs.map((t) =>
+      button(
+        t,
+        () => {
+          tab = t;
+          refreshUI();
+        },
+        t === tab,
+      ),
+    ),
+  );
+  panel.replaceChildren();
+  if (tab === "Measures") return measures();
+  if (!doc.measures.length) {
+    panel.append(
+      node("p", "Start by adding a measure."),
+      button("Add measure", () => {
+        tab = "Measures";
+        refreshUI();
+      }),
+    );
+    return;
+  }
+  if (tab === "Daily") daily();
+  if (tab === "Timers") timers();
+  if (tab === "Results") results();
+}
+function card(title) {
+  const section = node("section");
+  section.append(node("h2", title));
+  panel.append(section);
+  return section;
+}
+function measures() {
+  function edit(m) {
+    const form = node("form"),
+      name = input("text", m?.name),
+      select = node("select"),
+      options = input("text", m?.options?.join(", "));
+    name.placeholder = "Measure name";
+    name.required = true;
+    name.maxLength = 256;
+    options.placeholder = "2–5 choices, comma separated";
+    types.forEach((type, i) => select.add(new Option(labels[i], type)));
+    select.value = m?.type || "number";
+    select.disabled = !!m && doc.entries.some((e) => e.measure === m.id);
+    select.onchange = () => {
+      options.hidden = select.value !== "options";
+    };
+    select.onchange();
+    form.append(
+      name,
+      select,
+      options,
+      node("button", m ? "Save changes" : "Add measure", "primary"),
+    );
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      void mutate((d) => {
+        const item = {
+          ...m,
+          id: m?.id || uuid(),
+          name: name.value.trim(),
+          type: select.value,
+          options:
+            select.value === "options"
+              ? options.value.split(",").map((x) => x.trim())
+              : [],
+        };
+        if (m) d.measures[d.measures.findIndex((x) => x.id === m.id)] = item;
+        else d.measures.push(item);
+      });
+    };
+    return form;
+  }
+  card("New measure").append(edit());
+  doc.measures.forEach((m, i) => {
+    const s = card(m.name);
+    s.append(
+      node("p", labels[types.indexOf(m.type)]),
+      button("Edit", () => s.replaceChildren(edit(m))),
+    );
+    for (const delta of [-1, 1])
+      if (doc.measures[i + delta])
+        s.append(
+          button(delta < 0 ? "Move up" : "Move down", () =>
+            mutate((d) => {
+              d.measures.splice(i + delta, 0, ...d.measures.splice(i, 1));
+            }),
+          ),
+        );
+    s.append(
+      button("Delete", () => {
+        if (confirm("Delete this measure and all its entries?"))
+          void mutate((d) => {
+            d.measures.splice(i, 1);
+            d.entries = d.entries.filter((e) => e.measure !== m.id);
+          });
+      }),
+    );
+  });
+}
+function daily() {
+  const picker = input("date", date);
+  picker.onchange = () => {
+    if (picker.value) {
+      date = picker.value;
+      refreshUI();
+    }
+  };
+  function shift(n) {
+    const d = new Date(date + "T12:00");
+    d.setDate(d.getDate() + n);
+    date = day(d);
+    refreshUI();
+  }
+  panel.append(
+    button("‹", () => shift(-1)),
+    picker,
+    button("›", () => shift(1)),
+    button("Today", () => {
+      date = day(new Date());
+      refreshUI();
+    }),
+  );
+  for (const m of doc.measures.filter((m) => m.type !== "time")) {
+    const s = card(m.name),
+      entry = doc.entries.find((e) => e.measure === m.id && e.date === date);
+    const save = (value) =>
+      mutate((d) => {
+        if (entry) d.entries.find((e) => e.id === entry.id).value = value;
+        else d.entries.push({ id: uuid(), measure: m.id, date, value });
+      });
+    if (["text", "number"].includes(m.type)) {
+      const field = m.type === "text" ? node("textarea") : input("number");
+      field.value = entry?.value ?? "";
+      if (m.type === "number") {
+        field.step = "any";
+        s.append(
+          button("−", () => save(String(Number(field.value) - 1))),
+          field,
+          button("+", () => save(String(Number(field.value) + 1))),
+        );
+      } else s.append(field);
+      s.append(button("Save", () => save(field.value)));
+    } else {
+      const choices = {
+        rating: Array.from({ length: 10 }, (_, i) => String(i + 1)),
+        goodbad: ["good", "bad"],
+        goodfine: ["good", "fine", "bad"],
+        options: m.options,
+      };
+      choices[m.type].forEach((v) =>
+        s.append(button(v, () => save(v), entry?.value === v)),
+      );
+    }
+  }
+}
+function local(value) {
+  const d = new Date(value);
+  return day(d) + "T" + d.toTimeString().slice(0, 8);
+}
+function timers() {
+  const list = doc.measures.filter((m) => m.type === "time");
+  if (!list.length)
+    panel.append(node("p", "Add a Time measure to start a timer."));
+  for (const m of list) {
+    const s = card(m.name),
+      entries = doc.entries
+        .filter((e) => e.measure === m.id)
+        .sort((a, b) => b.value.start.localeCompare(a.value.start));
+    const active = entries.find((e) => !e.value.end);
+    s.append(
+      button(active ? "Stop" : "Start", () =>
+        mutate((d) => {
+          if (active)
+            d.entries.find((e) => e.id === active.id).value.end = now();
+          else
+            d.entries.push({
+              id: uuid(),
+              measure: m.id,
+              date: day(new Date()),
+              value: { start: now() },
+            });
+        }),
+      ),
+    );
+    for (const e of entries) {
+      const line = node("p", "", "line"),
+        duration = node("strong");
+      if (!e.value.end) duration.dataset.start = e.value.start;
+      duration.textContent = formatDuration(
+        Math.floor(
+          (Date.parse(e.value.end || now()) - Date.parse(e.value.start)) / 1000,
+        ),
+      );
+      line.append(
+        node("span", local(e.value.start).replace("T", " ")),
+        duration,
+        button("Edit", () => {
+          const start = input("datetime-local", local(e.value.start)),
+            end = input(
+              "datetime-local",
+              e.value.end ? local(e.value.end) : "",
+            );
+          line.replaceChildren(
+            start,
+            end,
+            button("Save", () =>
+              mutate((d) => {
+                const item = d.entries.find((x) => x.id === e.id);
+                item.date = start.value.slice(0, 10);
+                item.value = {
+                  start: new Date(start.value).toISOString(),
+                  end: end.value ? new Date(end.value).toISOString() : null,
+                };
+              }),
+            ),
+          );
+        }),
+        button("Delete", () => {
+          if (confirm("Delete session?"))
+            void mutate((d) => {
+              d.entries = d.entries.filter((x) => x.id !== e.id);
+            });
+        }),
+      );
+      s.append(line);
+    }
+  }
+}
+setInterval(
+  () =>
+    document.querySelectorAll("[data-start]").forEach((n) => {
+      n.textContent = formatDuration(
+        Math.floor(
+          (Date.now() - Date.parse(n.getAttribute("data-start"))) / 1000,
+        ),
+      );
+    }),
+  1000,
+);
+function results() {
+  const from = new Date();
+  from.setDate(from.getDate() - 29);
+  panel.append(node("h2", "Last 30 days"));
+  for (const m of doc.measures) {
+    const rows = doc.entries
+      .filter(
+        (e) =>
+          e.measure === m.id &&
+          e.date >= day(from) &&
+          e.date <= day(new Date()),
+      )
+      .map((e) => ({ recorded_at: e.date, decryptedValue: e.value }));
+    panel.insertAdjacentHTML(
+      "beforeend",
+      renderChartCard({ ...m, config: JSON.stringify(m.options) }, rows),
+    );
+  }
+  const history = card("History");
+  for (const e of [...doc.entries].sort((a, b) =>
+    b.date.localeCompare(a.date),
+  )) {
+    const m = doc.measures.find((x) => x.id === e.measure);
+    history.append(
+      node(
+        "p",
+        e.date +
+          " · " +
+          m.name +
+          " · " +
+          (m.type === "time"
+            ? local(e.value.start) +
+              " – " +
+              (e.value.end ? local(e.value.end) : "running")
+            : e.value),
+      ),
+    );
+  }
+}
+function lock() {
+  location.reload();
+}
+$("#lock").onclick = lock;
+$("#open").onclick = () =>
+  run(async () => {
+    vault = await openVault(TRACKER_APP, window.nostr);
+    liveQuery(() => vault.db.table("vault").get(vault.id)).subscribe({
+      next: async (item) => {
+        const token = ++generation;
+        try {
+          const snapshot = await vault.decode(item);
+          if (token !== generation) return;
+          row = item;
+          doc = snapshot;
+          refreshUI();
+        } catch {
+          doc = null;
+          panel.replaceChildren();
+          refreshUI();
+          $("#error").textContent =
+            "Cannot unlock this record. Reopen with the original signer.";
+        }
+      },
+      error: lock,
+    });
+  });
+$("#sync").onclick = () =>
+  run(async () => {
+    await vault.flush();
+    await vault.refresh();
+  });
+window.addEventListener("online", () => {
+  if (doc) $("#sync").click();
+});
+document.addEventListener("visibilitychange", () => {
+  if (doc && !document.hidden) void vault.identity().catch(lock);
+});
+$("#discard").onclick = () => {
+  if (confirm("Discard your unsynced changes and load the saved copy?"))
+    void run(() => vault.refresh(true));
+};
+$("#export").onclick = () =>
+  run(async () => {
+    await vault.identity();
+    check(row.content);
+    const a = node("a");
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify({ owner: vault.owner, content: row.content })], {
+        type: "application/json",
+      }),
+    );
+    a.download = "tracker-" + day(new Date()) + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+$("#restore input").onchange = (e) =>
+  run(async () => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    check(file.size <= 1000000 && !doc.measures.length);
+    const input = JSON.parse(await file.text());
+    check(input.owner === vault.owner);
+    const draft =
+      input.format === "tracker-legacy-1"
+        ? await legacy(input, vault, window.nostr)
+        : await vault.decode(input);
+    check(draft.measures.length);
+    if (
+      confirm(
+        "Import " +
+          draft.measures.length +
+          " measures and " +
+          draft.entries.length +
+          " entries?",
+      )
+    )
+      await vault.save(row, draft);
+  });

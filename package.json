@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Minimal Bun + TypeScript + SQLite todo app",
   "scripts": {
+    "nsite:build": "bun nsite/build.js",
+    "nsite:test": "bun test nsite/domain.test.js && bun nsite/browser.js",
+    "nsite:types": "tsc --noEmit --skipLibCheck --allowJs --checkJs --target es2022 --moduleResolution bundler --module esnext --types bun-types nsite/*.js nsite/*.d.ts",
     "setup": "bun install",
     "start": "bun --hot run src/server.ts",
     "dev": "bun --hot run src/server.ts",
@@ -11,11 +14,11 @@
     "lint:fix": "eslint . --fix && node scripts/check-inline-js.js"
   },
   "dependencies": {
-    "@alpinejs/csp": "^3.17.6",
+    "@alpinejs/csp": "3.17.6",
     "applesauce-core": "4.0.0",
     "applesauce-relay": "4.0.0",
     "bun-types": "latest",
-    "dexie": "^4.4.7",
+    "dexie": "4.4.7",
     "nostr-tools": "2.7.2",
     "rxjs": "7.8.1"
   },
