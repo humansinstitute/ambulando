@@ -4,7 +4,7 @@
   "description": "Minimal Bun + TypeScript + SQLite todo app",
   "scripts": {
     "nsite:build": "bun nsite/build.js",
-    "nsite:test": "bun test nsite/domain.test.js && bun nsite/browser.js",
+    "nsite:test": "bun test nsite/*.test.js && bun nsite/browser.js",
     "nsite:types": "tsc --noEmit --skipLibCheck --allowJs --checkJs --target es2022 --moduleResolution bundler --module esnext --types bun-types nsite/*.js nsite/*.d.ts",
     "setup": "bun install",
     "start": "bun --hot run src/server.ts",
