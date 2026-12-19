@@ -94,9 +94,9 @@ async function sync(manual = false) {
 }
 function resume() {
   if (!doc || document.hidden || syncing) return;
-  if (paused) {
+  if (paused || !navigator.onLine || retryAt > Date.now()) {
     void vault.identity().catch(lock);
-    return;
+    if (paused || !navigator.onLine) return;
   }
   schedule(300);
 }
@@ -126,11 +126,15 @@ async function run(fn) {
   }
 }
 function mutate(change) {
+  if (deferred) {
+    $("#error").textContent = "Another device saved changes. Copy your edit before switching tabs to load the new data.";
+    return;
+  }
   return run(async () => {
     const draft = structuredClone(doc);
     change(draft);
     try {
-      await vault.save(row, draft);
+      await vault.save(row, draft, () => { editing = false; });
       recovered();
     } catch (e) {
       failure(e);
@@ -149,7 +153,7 @@ function refreshUI() {
   if (!doc) return;
   $("#owner").textContent = vault.owner;
   store.status = row.pending
-    ? "Encrypted draft pending. Sync to retry."
+    ? "Encrypted draft pending. Sync to retry now."
     : "Saved · Revision " + row.revision;
   $("#discard").hidden = !row.pending;
   $("#restore").hidden = !!doc.measures.length || !!row.pending;
@@ -460,6 +464,7 @@ $("#open").onclick = () => login();
 function login(deployFor = "") {
   return run(async () => {
     $("#setup").replaceChildren();
+    if (vault) return;
     const session = await openVault(TRACKER_APP, window.nostr, deployFor);
     if ("setup" in session) {
       $("#setup").append(
@@ -484,7 +489,7 @@ function login(deployFor = "") {
           if (!first && !row.pending && !item.pending &&
               (editing || panel.querySelector("input:focus, textarea:focus"))) {
             deferred = { row: item, doc: snapshot };
-            store.status = "New data available. Finish editing or change tabs to view it.";
+            store.status = "New data available. Copy unsaved edits before changing tabs.";
             return;
           }
           deferred = null;
@@ -496,11 +501,7 @@ function login(deployFor = "") {
           if (token !== generation) return;
           deferred = null;
           clearTimeout(timer);
-          doc = null;
-          panel.replaceChildren();
-          refreshUI();
-          $("#error").textContent =
-            "Cannot unlock this record. Reopen with the original signer.";
+          lock();
         }
       },
       error: lock,
@@ -528,6 +529,7 @@ $("#export").onclick = () =>
   });
 $("#restore input").onchange = (e) =>
   run(async () => {
+    const original = row;
     const file = e.target.files[0];
     e.target.value = "";
     check(file.size <= 1000000 && !doc.measures.length);
@@ -546,6 +548,12 @@ $("#restore input").onchange = (e) =>
           draft.entries.length +
           " entries?",
       )
-    )
-      await vault.save(row, draft);
+    ) {
+      try {
+        await vault.save(original, draft);
+        recovered();
+      } catch (err) {
+        failure(err);
+      }
+    }
   });

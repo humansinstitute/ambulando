@@ -153,6 +153,7 @@ export async function openVault(app, signer, deployFor = "") {
   };
   async function signed(url, fields = undefined) {
     await identity();
+    if (!navigator.onLine) throw new TransientError("Offline.");
     const body = JSON.stringify(fields);
     const method = body ? "POST" : "GET";
     const tags = [
@@ -180,6 +181,7 @@ export async function openVault(app, signer, deployFor = "") {
     check(event.pubkey === pub);
     const response = await fetch(url, {
       signal: AbortSignal.timeout(20000),
+      body,
       method,
       credentials: "omit",
       redirect: "error",
@@ -368,7 +370,7 @@ export async function openVault(app, signer, deployFor = "") {
     );
     await replace(row, saved);
   }
-  async function save(old, doc) {
+  async function save(old, doc, onStored) {
     await identity();
     check(!old.pending);
     const plain = await pack({ ...validate(doc), scope: base + id });
@@ -381,6 +383,7 @@ export async function openVault(app, signer, deployFor = "") {
     );
     await identity();
     await replace(old, { ...old, content, pending: crypto.randomUUID() });
+    onStored?.();
     await flush();
   }
   if (status === null) await refresh();
@@ -394,7 +397,8 @@ export async function openVault(app, signer, deployFor = "") {
   }
   return {
     db, id, owner, pub, decode, identity,
-    save: (previous, draft) => enqueue(() => save(previous, draft)),
+    save: (previous, draft, onStored = undefined) =>
+      enqueue(() => save(previous, draft, onStored)),
     refresh: (discard = false) => enqueue(async () => {
       if (!discard) await flush();
       await pull(discard);
