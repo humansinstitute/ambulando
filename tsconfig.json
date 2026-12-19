@@ -8,5 +8,5 @@
     "allowImportingTsExtensions": true,
     "types": ["bun-types"]
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "nsite/host.d.ts"]
 }
