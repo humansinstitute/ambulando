@@ -151,9 +151,10 @@ function refreshUI() {
   }
   $("main").hidden = !doc;
   $("#open").hidden = !!doc;
-  $("#lock").hidden = !doc;
+  $("#avatar").hidden = !doc;
+  $("#owner").hidden = !!doc;
   if (!doc) return;
-  $("#owner").textContent = vault.owner;
+  $("h1").textContent = tab === "Daily" ? "Tracker" : tab;
   store.status = row.pending
     ? "Encrypted draft pending. Sync to retry now."
     : "Saved · Revision " + row.revision;
@@ -165,7 +166,9 @@ function refreshUI() {
       button(
         t,
         () => {
+          $("#account").hidePopover();
           tab = t;
+          window.scrollTo(0, 0);
           refreshUI();
         },
         t === tab,
@@ -293,7 +296,10 @@ function daily() {
     date = day(d);
     refreshUI();
   }
-  panel.append(
+  const calendar = node("div", "", "calendar");
+  panel.append(calendar);
+  picker.setAttribute("aria-label", "Check-in date");
+  calendar.append(
     button("‹", () => shift(-1)),
     picker,
     button("›", () => shift(1)),
@@ -314,7 +320,7 @@ function daily() {
   progress.value = count;
   progress.setAttribute("aria-label", "Daily check-in");
   const streakText = ({ current, best }) =>
-    `Current ${current} · Best ${best} days`;
+    `${current} day${current === 1 ? "" : "s"} · Best ${best}`;
   summary.tabIndex = -1;
   summary.append(
     node("strong", `${count} of ${items.length} logged` + (missing.length ? "" : " · Complete")),
@@ -335,10 +341,13 @@ function daily() {
   for (const { m, entry, stats: metric } of items) {
     const s = card(m.name);
     s.classList.add("metric");
+    if (m.id === (target ?? missing[0]?.m.id)) s.classList.add("current");
     s.tabIndex = -1;
     s.setAttribute("aria-label", m.name);
     if (target === m.id) focus = s;
-    s.append(node("small", "Streak · " + streakText(metric)));
+    const heading = node("div", "", "metric-heading");
+    heading.append(s.firstChild, node("small", streakText(metric)));
+    s.append(heading);
     const save = (value, advance = false) =>
       mutate((d) => {
         if (entry) d.entries.find((e) => e.id === entry.id).value = value;
@@ -346,16 +355,18 @@ function daily() {
       }, advance ? { id: m.id, date } : undefined);
     if (["text", "number"].includes(m.type)) {
       const field = m.type === "text" ? node("textarea") : input("number");
+      const controls = node("div", "", "entry");
+      s.append(controls);
       field.value = entry?.value ?? "";
       if (m.type === "number") {
         field.step = "any";
-        s.append(
+        controls.append(
           button("−", () => save(String(Number(field.value) - 1))),
           field,
           button("+", () => save(String(Number(field.value) + 1))),
         );
-      } else s.append(field);
-      s.append(button("Save", () => save(field.value, true)));
+      } else controls.append(field);
+      controls.append(button("Save", () => save(field.value, true)));
     } else {
       const choices = {
         rating: Array.from({ length: 10 }, (_, i) => String(i + 1)),
@@ -369,12 +380,16 @@ function daily() {
       for (const v of choices[m.type]) {
         const choice = button(v, () => save(v, true), entry?.value === v);
         if (m.type === "goodbad" || m.type === "goodfine") {
-          choice.textContent = { good: "+ Good", fine: "~ Fine", bad: "− Bad" }[v];
+          choice.classList.add(v);
+          choice.textContent = { good: "Good", fine: "Fine", bad: "Bad" }[v];
           choice.setAttribute("aria-label", v);
         }
         group.append(choice);
       }
       s.append(group);
+      const selected = group.querySelector('[aria-pressed="true"]');
+      if (selected && group.scrollWidth > group.clientWidth)
+        group.scrollLeft = selected.offsetLeft - group.offsetLeft - (group.clientWidth - selected.offsetWidth) / 2;
     }
   }
   if (focus) {
@@ -520,9 +535,7 @@ function login(deployFor = "") {
       $("#setup").append(
         node(
           "p",
-          "Signed in as " +
-            session.setup +
-            ". Register Tracker and create its private records collection in this workspace.",
+          "Register Tracker and create its private records collection in this workspace.",
         ),
         button("Deploy Schema", () => login(session.setup)),
       );

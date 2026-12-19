@@ -2,30 +2,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://sb4.otherstuff.studio; style-src 'unsafe-inline'; script-src 'sha256-HASH'; base-uri 'none'; form-action 'none'">
 <title>Tracker</title><style>THEME
-body{max-width:720px;margin:auto;padding:22px 16px 60px}h1,h2{font-family:Georgia,serif}h1{font-size:36px;margin:8px 0}
+body{margin:auto;padding:14px clamp(12px,4vw,32px) 60px;max-width:620px}h1,h2{font-family:Georgia,serif}h1{font-size:30px;letter-spacing:-1px;margin:8px 0}
 header,nav,.line,form,footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 header{justify-content:space-between}button,input,textarea{box-sizing:border-box;max-width:100%;border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:10px;font:inherit;color:inherit}
-button{cursor:pointer}button:hover{border-color:var(--accent)}button[aria-pressed=true],button.primary{background:#42634e;color:white}
+button{cursor:pointer;white-space:nowrap;min-height:44px}button:hover{border-color:var(--accent)}button[aria-pressed=true],button.primary{background:#42634e;color:white}
 button:disabled{opacity:.5}section{background:var(--surface);padding:16px;border-radius:14px;margin:12px 0;box-shadow:var(--shadow-soft);overflow-wrap:anywhere}
 strong{flex:1}textarea{width:100%}small,summary{color:var(--muted)}summary{cursor:pointer;margin:14px 0}
-nav{margin:20px 0}nav button{flex:1}#error{color:#992920}#owner{overflow-wrap:anywhere}fieldset{border:none;padding:0;margin:0;min-width:0}
+#error{color:#992920}#owner{overflow-wrap:anywhere}fieldset{border:none;padding:0;margin:0;min-width:0}
 .types{width:100%;margin:0}.types legend{font-weight:bold}.types label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.types input{accent-color:#42634e;width:18px;height:18px}.types small{display:block;margin:6px 0}
-.checkin{position:sticky;top:0;z-index:1;background:var(--surface);padding:12px 16px;margin-top:12px;border-radius:12px;box-shadow:var(--shadow-soft)}
-.checkin span{font-size:.9rem}progress{display:block;width:100%;height:14px;accent-color:#42634e;margin:4px 0}
-.metric{scroll-margin-top:108px}.metric h2{margin:0 0 4px}.metric small{display:block;margin-bottom:14px}
-.metric:focus,.checkin:focus{outline:2px solid #42634e}
-.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(116px,100%),1fr));gap:8px}
-.answers.rating{grid-template-columns:repeat(5,minmax(0,1fr))}
-.answers button{min-height:58px;min-width:0;font-size:1.1rem;font-weight:600;padding:8px 3px;overflow-wrap:anywhere}
-.answers button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #254332;text-decoration:underline;text-underline-offset:4px}
+
+:root{--text:#182e28;--muted:#59665f;--bg:#f6f6f1;--surface:white;--border:#dce2dc;--shadow-soft:0 2px 6px #17382908}
+#avatar{border-radius:50%;width:44px;background:#204c40;color:white;border:0}
+#avatar svg{display:block}
+#account{inset:68px max(12px,calc(50% - 310px)) auto auto;margin:0;width:min(260px,80vw);max-height:70dvh;border:1px solid var(--border);border-radius:18px;color:inherit;padding:12px;box-shadow:var(--shadow-warm)}
+#account nav,#account footer{display:grid;gap:4px}
+#account button{text-align:left;border:0;width:100%}
+#account button:hover{box-shadow:inset 0 0 0 2px #709383}
+#account h2{margin:12px 10px 6px;font:600 14px var(--font-body);color:var(--muted)}
+#account small{display:block;margin:8px 10px}
+p:empty{display:none}
+.saved{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.calendar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto;gap:4px;margin:10px 0}
+.calendar>*{min-width:0;padding:4px;background:transparent;border:none;text-align:center;font-weight:600;font-size:15px}
+.calendar button{font-size:24px}
+.calendar button:last-child{font-size:14px;padding:0 12px;background:#dfebe3;color:#214e3b;border-radius:24px}
+.checkin{position:sticky;top:0;z-index:1;background:var(--bg);padding:8px 2px 12px;font-size:14px}
+.checkin span,.metric small{font-size:13px;color:var(--muted)}
+progress{display:block;width:100%;height:7px;accent-color:#236748;margin:8px 0;border:none;border-radius:8px;overflow:hidden}
+progress::-webkit-progress-bar{background:#dce5dd}
+progress::-webkit-progress-value{background:#236748;border-radius:8px}
+.metric{scroll-margin-top:104px;border:1px solid var(--border);padding:clamp(12px,4vw,20px);margin:8px 0 12px;border-radius:19px}
+.metric.current{border-color:#72a28b;box-shadow:0 4px 18px #24523b0e}
+.metric h2{margin:0 0 4px;font-size:24px;letter-spacing:-.5px}
+.metric-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:10px}
+.answers button:is(.good,.fine,.bad){flex:1 0 0;min-width:max-content}
+.metric:focus-visible,.checkin:focus-visible{outline:2px solid #42634e}
+.answers{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:2px}
+.answers button{flex:1 0 auto;min-height:50px;max-width:none;min-width:44px;font-weight:600;padding:8px;--ink:#364940;--fill:#eff2ef;color:var(--ink);background:var(--fill);border:1px solid transparent;border-radius:12px}
+.answers .good{--ink:#12623e;--fill:#def4e7}
+.answers .fine{--ink:#974000;--fill:#ffebcf}
+.answers .bad{--ink:#ac2733;--fill:#ffe4e5}
+.answers button[aria-pressed=true]{background:var(--ink);color:white;text-decoration:underline;text-underline-offset:5px}
+.answers button:focus-visible,.answers button:hover{border-color:var(--ink);outline-offset:-3px}
+.entry{display:flex;gap:4px}.entry input,.entry textarea{min-width:0;flex:1}
 </style></head><body x-data>
-<header><h1>Tracker</h1><button id="lock" hidden>Lock</button></header>
+<header><h1>Tracker</h1><button hidden id="avatar" popovertarget="account" aria-label="Account and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button></header>
 <small id="owner">A private daily journal for habits, notes and time.</small>
-<p role="status" x-text="$store.tracker.status"></p><p id="error" role="alert"></p>
+<p role="status" :class="$store.tracker.status.startsWith('Saved') ? 'saved' : ''" x-text="$store.tracker.status"></p><p id="error" role="alert"></p>
 <button class="primary" id="open">Sign in with Ambulando</button>
 <div id="setup"></div>
-<main hidden><nav></nav><fieldset id="panel"></fieldset>
-<footer><button id="sync">Sync</button><button id="export">Encrypted backup</button><button hidden id="discard">Discard draft</button></footer>
+<main hidden><fieldset id="panel"></fieldset>
+<div popover id="account"><nav></nav><h2>Settings</h2>
+<footer><button id="sync">Sync</button><button id="export">Encrypted backup</button><button hidden id="discard">Discard draft</button><button id="lock">Lock</button></footer>
 <details id="restore"><summary>Import into an empty Tracker</summary>
 <p>Choose a Tracker backup or your own legacy export. Review the counts before saving.</p><input type="file" accept=".json"></details>
-</main><script>CODE</script></body></html>
+</div></main><script>CODE</script></body></html>
