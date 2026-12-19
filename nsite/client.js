@@ -143,6 +143,19 @@ function mutate(change, advance = undefined) {
     }
   });
 }
+function drawAvatar(owner) {
+  const ctx = $("#avatar canvas").getContext("2d");
+  ctx.clearRect(0, 0, 100, 100);
+  for (let i = 0; i < 15; i++) {
+    const seed = owner.charCodeAt(i + 5);
+    if (seed % 3 === 0 && i !== 8) continue;
+    ctx.fillStyle = seed % 2 ? "#f5d193" : "#acedd1";
+    const x = (i % 3) * 20;
+    const y = Math.floor(i / 3) * 20;
+    ctx.fillRect(x + 2, y + 2, 16, 16);
+    ctx.fillRect(82 - x, y + 2, 16, 16);
+  }
+}
 function refreshUI() {
   editing = false;
   if (deferred) {
@@ -164,7 +177,7 @@ function refreshUI() {
   $("nav").replaceChildren(
     ...tabs.map((t) =>
       button(
-        t,
+        t === "Measures" ? "Manage measures" : t,
         () => {
           $("#account").hidePopover();
           tab = t;
@@ -175,6 +188,7 @@ function refreshUI() {
       ),
     ),
   );
+  overflowObserver.disconnect();
   panel.replaceChildren();
   if (tab !== "Daily") advanceFrom = undefined;
   if (tab === "Measures") return measures();
@@ -282,6 +296,10 @@ function measures() {
     );
   });
 }
+const overflowObserver = new ResizeObserver((entries) => {
+  for (const { target } of entries)
+    target.nextElementSibling.toggleAttribute("hidden", target.scrollWidth <= target.clientWidth);
+});
 function daily() {
   const picker = input("date", date);
   picker.onchange = () => {
@@ -346,7 +364,10 @@ function daily() {
     s.setAttribute("aria-label", m.name);
     if (target === m.id) focus = s;
     const heading = node("div", "", "metric-heading");
-    heading.append(s.firstChild, node("small", streakText(metric)));
+    const streak = node("small", streakText(metric));
+    streak.setAttribute("role", "img");
+    streak.setAttribute("aria-label", "Current streak " + streakText(metric));
+    heading.append(s.firstChild, streak);
     s.append(heading);
     const save = (value, advance = false) =>
       mutate((d) => {
@@ -387,6 +408,11 @@ function daily() {
         group.append(choice);
       }
       s.append(group);
+      if (rating || m.type === "options") {
+        const hint = node("small", "Scroll for more ↔", "scroll-hint");
+        s.append(hint);
+        overflowObserver.observe(group);
+      }
       const selected = group.querySelector('[aria-pressed="true"]');
       if (selected && group.scrollWidth > group.clientWidth)
         group.scrollLeft = selected.offsetLeft - group.offsetLeft - (group.clientWidth - selected.offsetWidth) / 2;
@@ -542,6 +568,7 @@ function login(deployFor = "") {
       return;
     }
     vault = session;
+    drawAvatar(vault.owner);
     liveQuery(() => vault.db.table("vault").get(vault.id)).subscribe({
       next: async (item) => {
         const token = ++generation;

@@ -13,7 +13,7 @@ strong{flex:1}textarea{width:100%}small,summary{color:var(--muted)}summary{curso
 
 :root{--text:#182e28;--muted:#59665f;--bg:#f6f6f1;--surface:white;--border:#dce2dc;--shadow-soft:0 2px 6px #17382908}
 #avatar{border-radius:50%;width:44px;background:#204c40;color:white;border:0}
-#avatar svg{display:block}
+#avatar canvas{display:block;width:24px;height:24px}
 #account{inset:68px max(12px,calc(50% - 310px)) auto auto;margin:0;width:min(260px,80vw);max-height:70dvh;border:1px solid var(--border);border-radius:18px;color:inherit;padding:12px;box-shadow:var(--shadow-warm)}
 #account nav,#account footer{display:grid;gap:4px}
 #account button{text-align:left;border:0;width:100%}
@@ -26,7 +26,7 @@ p:empty{display:none}
 .calendar>*{min-width:0;padding:4px;background:transparent;border:none;text-align:center;font-weight:600;font-size:15px}
 .calendar button{font-size:24px}
 .calendar button:last-child{font-size:14px;padding:0 12px;background:#dfebe3;color:#214e3b;border-radius:24px}
-.checkin{position:sticky;top:0;z-index:1;background:var(--bg);padding:8px 2px 12px;font-size:14px}
+.checkin{background:var(--bg);padding:8px 2px 12px;font-size:14px}
 .checkin span,.metric small{font-size:13px;color:var(--muted)}
 progress{display:block;width:100%;height:7px;accent-color:#236748;margin:8px 0;border:none;border-radius:8px;overflow:hidden}
 progress::-webkit-progress-bar{background:#dce5dd}
@@ -38,6 +38,7 @@ progress::-webkit-progress-value{background:#236748;border-radius:8px}
 .answers button:is(.good,.fine,.bad){flex:1 0 0;min-width:max-content}
 .metric:focus-visible,.checkin:focus-visible{outline:2px solid #42634e}
 .answers{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:2px}
+.scroll-hint{margin:4px 2px 0;text-align:right}
 .answers button{flex:1 0 auto;min-height:50px;max-width:none;min-width:44px;font-weight:600;padding:8px;--ink:#364940;--fill:#eff2ef;color:var(--ink);background:var(--fill);border:1px solid transparent;border-radius:12px}
 .answers .good{--ink:#12623e;--fill:#def4e7}
 .answers .fine{--ink:#974000;--fill:#ffebcf}
@@ -46,7 +47,7 @@ progress::-webkit-progress-value{background:#236748;border-radius:8px}
 .answers button:focus-visible,.answers button:hover{border-color:var(--ink);outline-offset:-3px}
 .entry{display:flex;gap:4px}.entry input,.entry textarea{min-width:0;flex:1}
 </style></head><body x-data>
-<header><h1>Tracker</h1><button hidden id="avatar" popovertarget="account" aria-label="Account and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button></header>
+<header><h1>Tracker</h1><button hidden id="avatar" popovertarget="account" aria-label="Account and settings"><canvas width="100" height="100" aria-hidden="true"></canvas></button></header>
 <small id="owner">A private daily journal for habits, notes and time.</small>
 <p role="status" :class="$store.tracker.status.startsWith('Saved') ? 'saved' : ''" x-text="$store.tracker.status"></p><p id="error" role="alert"></p>
 <button class="primary" id="open">Sign in with Ambulando</button>
