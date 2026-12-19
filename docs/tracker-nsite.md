@@ -10,11 +10,19 @@ Sign in and open Measures → New measure. Enter a name, choose a type and tap A
 - For a yes/no question, tap True/False. This creates a Multiple choice measure with `True, False`. Tap the answer in Daily. Good / Bad also provides two fixed choices.
 - For fasting, tap Fasting. This creates a Time measure with the name you entered. Open Timers to start and stop it.
 
+## Daily check-in
+
+Daily shows progress for the selected date. Tap an answer or Save to advance after sync to the next unanswered measure, wrapping to skipped items. The numeric stepper stays in place for repeated adjustments. Tap any answered measure to correct it. Ratings run from 1 (lowest) to 10 (highest). Custom choices retain their original labels.
+
+Streaks always use today's local date. Any nonblank daily answer counts once per day, including zero, False and Bad. Each measure also has its own streak. The current run can end today or yesterday. Best includes all runs through today. Changing the date lets you fill gaps. Fasting and other timers stay separate.
+
+To update, finish syncing and save an encrypted backup. Use the existing private Tracker File's latest verified package in Apps, keeping the same workspace, account and alias. Reopen Tracker and check Daily, Timers and Results. No schema deployment or import is required for existing journals.
+
 ## Build and verify
 
 Run `bun install`, `bun run lint`, `bun run nsite:types`, `bun test` and `bun run nsite:test`. The browser check uses Playwright Chromium. Set `CHROMIUM` to an installed Chromium executable if needed. It simulates the signer and NStack, checks request paths and payload hashes, and exercises reload, denial, cross-owner responses, lost receipts and conflicts. It does not prove real signing, encryption, CORS or installation.
 
-Run `bun run nsite:build` with zip and unzip on PATH. It prints the private output directory and SHA-256. The archive contains root-level `index.html` and `nsite.json`. Run `bun nsite/browser.js PATH_TO_ZIP` to verify that the packaged page matches the tested build. To test an upgrade on a touch viewport, run `bun nsite/browser.js PATH_TO_ZIP PREVIOUS_ZIP`. The test saves a mock entry before switching packages at the same origin and checks all seven types and both shortcuts after closing and reopening the tab. The manifest requests only the sb4 HTTPS origin.
+Run `bun run nsite:build` with zip and unzip on PATH. It prints the private output directory and SHA-256. The archive contains root-level `index.html` and `nsite.json`. Run `bun nsite/browser.js PATH_TO_ZIP` to verify that the packaged page matches the tested build. To test an upgrade on a touch viewport, run `bun nsite/browser.js PATH_TO_ZIP PREVIOUS_ZIP`. The test saves a mock entry before switching packages at the same origin and checks all seven types and both shortcuts after closing and reopening the tab. Repeat with `DEVICE=desktop` for mouse input at 1280px. The manifest requests only the sb4 HTTPS origin.
 
 ## First sign-in and deployment
 

@@ -1,6 +1,7 @@
 import Alpine from "@alpinejs/csp";
 import { liveQuery } from "dexie";
 import { renderChartCard, formatDuration } from "../public/charts.js";
+import { checkin } from "./checkin.js";
 import { legacy } from "./import.js";
 import { AccountChanged, TransientError, openVault, day, types, check } from "./vault.js";
 
@@ -125,7 +126,8 @@ async function run(fn) {
     panel.disabled = !doc || !!row?.pending;
   }
 }
-function mutate(change) {
+let advanceFrom;
+function mutate(change, advance = undefined) {
   if (deferred) {
     $("#error").textContent = "Another device saved changes. Copy your edit before switching tabs to load the new data.";
     return;
@@ -134,7 +136,7 @@ function mutate(change) {
     const draft = structuredClone(doc);
     change(draft);
     try {
-      await vault.save(row, draft, () => { editing = false; });
+      await vault.save(row, draft, () => { editing = false; advanceFrom = advance; });
       recovered();
     } catch (e) {
       failure(e);
@@ -171,6 +173,7 @@ function refreshUI() {
     ),
   );
   panel.replaceChildren();
+  if (tab !== "Daily") advanceFrom = undefined;
   if (tab === "Measures") return measures();
   if (!doc.measures.length) {
     panel.append(
@@ -299,14 +302,48 @@ function daily() {
       refreshUI();
     }),
   );
-  for (const m of doc.measures.filter((m) => m.type !== "time")) {
-    const s = card(m.name),
-      entry = doc.entries.find((e) => e.measure === m.id && e.date === date);
-    const save = (value) =>
+  const { items, missing, stats } = checkin(doc, date, day(new Date()));
+  if (!items.length) {
+    panel.append(node("p", "Use Timers for fasting or add a daily measure."));
+    return;
+  }
+  const summary = node("div", "", "checkin");
+  const count = items.length - missing.length;
+  const progress = document.createElement("progress");
+  progress.max = items.length;
+  progress.value = count;
+  progress.setAttribute("aria-label", "Daily check-in");
+  const streakText = ({ current, best }) =>
+    `Current ${current} · Best ${best} days`;
+  summary.tabIndex = -1;
+  summary.append(
+    node("strong", `${count} of ${items.length} logged` + (missing.length ? "" : " · Complete")),
+    progress,
+    node("span", "Daily streak · " + streakText(stats)),
+  );
+  panel.append(summary);
+  let target;
+  if (advanceFrom && !row.pending) {
+    const index = items.findIndex(({ m }) => m.id === advanceFrom.id);
+    if (index >= 0 && advanceFrom.date === date) {
+      const next = items.slice(index + 1).find((item) => missing.includes(item)) ?? missing[0];
+      target = next?.m.id ?? summary;
+    }
+    advanceFrom = undefined;
+  }
+  let focus = target === summary ? summary : null;
+  for (const { m, entry, stats: metric } of items) {
+    const s = card(m.name);
+    s.classList.add("metric");
+    s.tabIndex = -1;
+    s.setAttribute("aria-label", m.name);
+    if (target === m.id) focus = s;
+    s.append(node("small", "Streak · " + streakText(metric)));
+    const save = (value, advance = false) =>
       mutate((d) => {
         if (entry) d.entries.find((e) => e.id === entry.id).value = value;
         else d.entries.push({ id: uuid(), measure: m.id, date, value });
-      });
+      }, advance ? { id: m.id, date } : undefined);
     if (["text", "number"].includes(m.type)) {
       const field = m.type === "text" ? node("textarea") : input("number");
       field.value = entry?.value ?? "";
@@ -318,7 +355,7 @@ function daily() {
           button("+", () => save(String(Number(field.value) + 1))),
         );
       } else s.append(field);
-      s.append(button("Save", () => save(field.value)));
+      s.append(button("Save", () => save(field.value, true)));
     } else {
       const choices = {
         rating: Array.from({ length: 10 }, (_, i) => String(i + 1)),
@@ -326,10 +363,23 @@ function daily() {
         goodfine: ["good", "fine", "bad"],
         options: m.options,
       };
-      choices[m.type].forEach((v) =>
-        s.append(button(v, () => save(v), entry?.value === v)),
-      );
+      const rating = m.type === "rating";
+      const group = node("div", "", rating ? "answers rating" : "answers");
+      if (rating) s.append(node("p", "1 · Lowest  →  10 · Highest"));
+      for (const v of choices[m.type]) {
+        const choice = button(v, () => save(v, true), entry?.value === v);
+        if (m.type === "goodbad" || m.type === "goodfine") {
+          choice.textContent = { good: "+ Good", fine: "~ Fine", bad: "− Bad" }[v];
+          choice.setAttribute("aria-label", v);
+        }
+        group.append(choice);
+      }
+      s.append(group);
     }
+  }
+  if (focus) {
+    focus.focus({ preventScroll: true });
+    focus.scrollIntoView({ block: focus === summary ? "start" : "center" });
   }
 }
 function local(value) {

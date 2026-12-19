@@ -28,9 +28,12 @@ let denied = false,
   wrong = false,
   lose = false,
   last;
+const mobile = Bun.env.DEVICE !== "desktop";
+const width = mobile ? 360 : 1280;
+const press = mobile ? "tap" : "click";
 try {
   async function device() {
-  const context = await browser.newContext({ acceptDownloads: false, isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
+  const context = await browser.newContext({ acceptDownloads: false, isMobile: mobile, hasTouch: mobile, viewport: { width, height: 800 } });
   context.setDefaultTimeout(3000);
   context.on("weberror", (event) => {
     const e = event.error();
@@ -191,7 +194,7 @@ try {
     await p.goto("https://tracker.ambulando/");
     await open();
   };
-  const click = (name) => p.getByRole("button", { name, exact: true }).tap();
+  const click = (name) => p.getByRole("button", { name, exact: true })[press]();
   const wait = (text) => p.getByText(text, { exact: false }).first().waitFor();
   const saved = (n) => wait("Saved · Revision " + n);
   const open = () => click("Sign in with Ambulando");
@@ -224,7 +227,7 @@ try {
   await saved(0);
   await click("Measures");
 
-  assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
   const add = async (name, type) => {
     await p.getByPlaceholder("Measure name").fill(name);
     if (await p.locator("select").count()) await p.locator("select").selectOption(type);
@@ -233,7 +236,7 @@ try {
       const radio = label
         ? p.getByRole("radio", { name: label, exact: true })
         : p.locator('input[type=radio][value="' + type + '"]');
-      await radio.tap();
+      await radio[press]();
       assert.ok(await radio.isChecked());
       assert.equal(await p.getByPlaceholder("Measure name").inputValue(), name);
     }
@@ -288,16 +291,30 @@ try {
     .getByText("Save")
     .click();
   await saved(++rev);
+  await wait("3 of 7 logged");
+  assert.equal(await p.locator("progress").getAttribute("value"), "3");
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+  assert.ok(await p.locator(".answers button").evaluateAll((buttons) =>
+    buttons.every((button) => button.getBoundingClientRect().height >= 48)));
   await click("9");
   await saved(++rev);
+  await wait("4 of 7 logged");
+  assert.equal(await p.locator("section:focus").getAttribute("aria-label"), "options");
   await click("Coffee");
   await saved(++rev);
   await click("True");
   await saved(++rev);
+  await wait("6 of 7 logged");
   await click("False");
   await saved(++rev);
   await p.getByRole("button", { name: "bad", exact: true }).last().click();
   await saved(++rev);
+  await wait("7 of 7 logged · Complete");
+  await wait("Daily streak · Current 1 · Best 1 days");
+  await click("‹");
+  await wait("0 of 7 logged");
+  await click("Today");
+  await wait("7 of 7 logged");
   await restart();
   await saved(rev);
   await wait("Did I walk?");
@@ -317,7 +334,7 @@ try {
   const other = await second.newPage();
   await other.clock.install();
   await other.goto("https://tracker.ambulando/");
-  await other.locator("#open").tap();
+  await other.locator("#open")[press]();
   const number = other.locator('input[type="number"]');
   await number.waitFor();
   await click("+");
@@ -333,9 +350,9 @@ try {
   await other.getByText("New data available", {exact: false}).waitFor();
   assert.equal(await note.inputValue(), "unfinished");
   assert(await note.evaluate(el => el === document.activeElement));
-  await other.getByText("Results", { exact: true }).tap();
+  await other.getByText("Results", { exact: true })[press]();
   await other.getByText("Saved · Revision " + rev).waitFor();
-  await other.getByText("Daily", { exact: true }).tap();
+  await other.getByText("Daily", { exact: true })[press]();
   assert.equal(await number.inputValue(), "3");
 
   lose = true;
@@ -353,19 +370,19 @@ try {
   await wait("Encrypted draft pending");
   await context.setOffline(false);
   await saved(++rev);
-  await other.getByRole("button", {name: "+", exact: true}).tap();
+  await other.getByRole("button", {name: "+", exact: true})[press]();
   await other.getByText("Conflict.", {exact: false}).waitFor();
   await other.clock.fastForward(61000);
   await other.getByText("Conflict.", {exact: false}).waitFor();
-  await other.getByText("Discard draft").tap();
+  await other.getByText("Discard draft")[press]();
   await other.getByText("Saved · Revision " + rev).waitFor();
   denied = true;
-  await other.locator("#sync").tap();
+  await other.locator("#sync")[press]();
   await other.getByText("Automatic sync paused", {exact: false}).waitFor();
   denied = false;
   await other.clock.fastForward(61000);
   await other.getByText("Automatic sync paused", {exact: false}).waitFor();
-  await other.locator("#sync").tap();
+  await other.locator("#sync")[press]();
   await other.locator("#error").waitFor({state:"hidden"});
   await other.evaluate(() => {
     localStorage.actor = "22".repeat(32);
