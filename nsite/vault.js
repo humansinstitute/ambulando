@@ -130,7 +130,7 @@ async function unpack(text) {
 export const workspace = "2e5caefd-dd65-45d2-b747-ee874e8e5fc9";
 export const routing =
   "npub1hd37reqgfcnz3pvzj4grknd2nkzc94p9ercmunrxx22razr2rfxsw6dns5";
-export async function openVault(app, signer) {
+export async function openVault(app, signer, deployFor = "") {
   if (!app || app === routing || nip19.decode(app).type !== "npub")
     throw Error("Tracker namespace is not configured.");
   if (!signer?.nip44?.encrypt || !signer.nip44.decrypt || !signer.signEvent)
@@ -139,42 +139,44 @@ export async function openVault(app, signer) {
   check(/^[a-f0-9]{64}$/.test(pub));
   const owner = nip19.npubEncode(pub);
   const id = pub + ".tracker";
-  const base =
+  const root =
     "https://sb4.otherstuff.studio/api/v4/flightdeck-pg/workspaces/" +
-    workspace +
-    "/apps/" +
-    app +
-    "/rows-v1/records/";
-  const db = new Dexie(base + id);
-  db.version(1).stores({ vault: "key" });
+    workspace;
+  const namespace = root + "/apps/" + app;
+  const base = namespace + "/rows-v1/records/";
   const identity = async () => {
     if ((await signer.getPublicKey()) !== pub)
       throw Error("Signer changed. Lock and reopen Tracker.");
   };
-  async function request(action, fields = {}) {
+  async function signed(url, fields = undefined) {
     await identity();
-    const url = base + action,
-      body = JSON.stringify({ version: 1, ...fields });
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(body),
-    );
-    const hash = Array.from(new Uint8Array(digest), (b) =>
-      b.toString(16).padStart(2, "0"),
-    ).join("");
+    const body = JSON.stringify(fields);
+    const method = body ? "POST" : "GET";
+    const tags = [
+      ["u", url],
+      ["method", method],
+    ];
+    if (body) {
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(body),
+      );
+      tags.push([
+        "payload",
+        Array.from(new Uint8Array(digest), (b) =>
+          b.toString(16).padStart(2, "0"),
+        ).join(""),
+      ]);
+    }
     const event = await signer.signEvent({
       kind: 27235,
       created_at: Math.floor(Date.now() / 1000),
       content: "",
-      tags: [
-        ["u", url],
-        ["method", "POST"],
-        ["payload", hash],
-      ],
+      tags,
     });
     check(event.pubkey === pub);
     const response = await fetch(url, {
-      method: "POST",
+      method,
       body,
       credentials: "omit",
       redirect: "error",
@@ -185,17 +187,92 @@ export async function openVault(app, signer) {
         Authorization: "Nostr " + btoa(JSON.stringify(event)),
       },
     });
+    await identity();
+    if (
+      url === base + "status" &&
+      response.status === 404 &&
+      (
+        await response
+          .clone()
+          .json()
+          .catch(() => null)
+      )?.code === "policy_not_found"
+    )
+      return null;
+    const action = url.split("/").pop();
     if (!response.ok)
       throw Error(
-        response.status === 409
+        response.status === 409 && action === "mutate"
           ? "Conflict. Export your draft before reloading remote data."
           : "NStack refused " + action + " (" + response.status + ").",
       );
-    const result = await response.json();
-    check(result.version === 1);
-    await identity();
+    const json = await response.json();
+    check(json && typeof json === "object");
+    return json;
+  }
+  async function request(action, fields = {}) {
+    const result = await signed(base + action, { version: 1, ...fields });
+    check(result?.version === 1);
     return result;
   }
+  const me = await signed(root + "/me");
+  check(
+    me.identity.workspace_id === workspace &&
+      me.identity.app_npub === routing &&
+      me.actor.npub === owner &&
+      Array.isArray(me.permissions),
+  );
+  const admin = me.permissions.includes("workspace.manage");
+  if (deployFor) check(admin && deployFor === owner);
+  async function registration(fields = undefined) {
+    const { registration: r, identity: scope } = await signed(
+      namespace + "/registration",
+      fields,
+    );
+    check(
+      scope.workspace_id === workspace &&
+        scope.app_npub === routing &&
+        r.app_npub === app &&
+        typeof r.installed === "boolean",
+    );
+    if (
+      r.installed &&
+      (r.enabled !== true ||
+        r.app_name !== "Tracker" ||
+        !Array.isArray(r.capabilities) ||
+        !r.capabilities.includes("app_rows.private_only"))
+    )
+      throw Error(
+        "Tracker registration is disabled or incompatible. Contact your workspace manager.",
+      );
+    return r.installed;
+  }
+  let installed = await registration();
+  if (!installed && deployFor) {
+    installed = await registration({
+      app_name: "Tracker",
+      capabilities: ["app_rows.private_only"],
+    });
+    check(installed);
+  }
+  const status = installed
+    ? await signed(base + "status", { version: 1 })
+    : null;
+  if (status === null) {
+    if (!admin)
+      throw Error(
+        "Signed in. Ask a workspace manager to deploy the Tracker schema, then sign in again.",
+      );
+    if (!deployFor) return { setup: owner };
+    await request("policy", { append_only: false });
+  } else
+    check(
+      status?.version === 1 &&
+        status.available === true &&
+        status.append_only === false,
+    );
+  const db = new Dexie(base + id);
+  db.version(1).stores({ vault: "key" });
   function record(row) {
     check(
       row.row_id === id &&
@@ -226,9 +303,12 @@ export async function openVault(app, signer) {
     return validate(doc);
   }
   async function refresh(discard = false) {
+    const current = await request("status");
+    check(current.available === true && current.append_only === false);
+    await pull(discard);
+  }
+  async function pull(discard = false) {
     const old = await db.table("vault").get(id);
-    const status = await request("status");
-    check(status.available === true && status.append_only === false);
     if (old?.pending && !discard) return;
     const result = await request("query", { owner_npub: owner, limit: 2 });
     check(result.has_more === false && result.rows.length <= 1);
@@ -286,6 +366,7 @@ export async function openVault(app, signer) {
     await replace(old, { ...old, content, pending: crypto.randomUUID() });
     await flush();
   }
-  await refresh();
+  if (status === null) await refresh();
+  else await pull();
   return { db, id, owner, pub, decode, save, refresh, flush, identity };
 }

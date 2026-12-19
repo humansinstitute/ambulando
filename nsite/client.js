@@ -366,9 +366,24 @@ function lock() {
   location.reload();
 }
 $("#lock").onclick = lock;
-$("#open").onclick = () =>
-  run(async () => {
-    vault = await openVault(TRACKER_APP, window.nostr);
+$("#open").onclick = () => login();
+function login(deployFor = "") {
+  return run(async () => {
+    $("#setup").replaceChildren();
+    const session = await openVault(TRACKER_APP, window.nostr, deployFor);
+    if ("setup" in session) {
+      $("#setup").append(
+        node(
+          "p",
+          "Signed in as " +
+            session.setup +
+            ". Register Tracker and create its private records collection in this workspace.",
+        ),
+        button("Deploy Schema", () => login(session.setup)),
+      );
+      return;
+    }
+    vault = session;
     liveQuery(() => vault.db.table("vault").get(vault.id)).subscribe({
       next: async (item) => {
         const token = ++generation;
@@ -389,6 +404,7 @@ $("#open").onclick = () =>
       error: lock,
     });
   });
+}
 $("#sync").onclick = () =>
   run(async () => {
     await vault.flush();

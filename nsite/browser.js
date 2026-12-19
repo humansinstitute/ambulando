@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { npubEncode } from "nostr-tools/nip19";
-import { page } from "./build.js";
-import { routing } from "./vault.js";
+import { page, trackerApp } from "./build.js";
+import { routing, workspace } from "./vault.js";
 
-const app = npubEncode("ab".repeat(32)),
-  html = await page(app);
+const app = trackerApp,
+  html = await page();
+if (Bun.argv[2])
+  assert.equal(
+    Bun.spawnSync(["unzip", "-p", Bun.argv[2], "index.html"]).stdout.toString(),
+    html,
+  );
+let manager = false,
+  installed = false,
+  ready = false,
+  disabled = false;
+const writes = [];
+const identity = { workspace_id: workspace, app_npub: routing };
 const browser = await chromium.launch({ executablePath: Bun.env.CHROMIUM });
 const rows = new Map(),
   errors = [];
@@ -42,7 +53,7 @@ try {
       },
     };
   });
-  const locked = await page();
+  const locked = await page("");
   assert(!/credits|invoice|lightning/i.test(locked));
   await p.route("https://locked.invalid/**", (r) =>
     r.fulfill({ contentType: "text/html", body: locked }),
@@ -52,23 +63,83 @@ try {
   );
   await p.route("https://sb4.otherstuff.studio/**", async (r) => {
     const req = r.request(),
-      body = req.postDataJSON(),
+      body = req.postData() ? req.postDataJSON() : null,
       action = req.url().split("/").pop();
-    assert(req.url().endsWith("/apps/" + app + "/rows-v1/records/" + action));
+    const root =
+      "https://sb4.otherstuff.studio/api/v4/flightdeck-pg/workspaces/" +
+      workspace;
+    assert.equal(
+      req.url(),
+      root +
+        (action === "me"
+          ? "/me"
+          : "/apps/" +
+            app +
+            (action === "registration"
+              ? "/registration"
+              : "/rows-v1/records/" + action)),
+    );
     assert.equal(req.headers()["x-flightdeck-pg-app-npub"], routing);
     const event = JSON.parse(atob(req.headers().authorization.slice(6)));
     assert.equal(event.kind, 27235);
     assert.deepEqual(event.tags, [
       ["u", req.url()],
-      ["method", "POST"],
-      [
-        "payload",
-        new Bun.CryptoHasher("sha256").update(req.postData()).digest("hex"),
-      ],
+      ["method", req.method()],
+      ...(body
+        ? [
+            [
+              "payload",
+              new Bun.CryptoHasher("sha256")
+                .update(req.postData())
+                .digest("hex"),
+            ],
+          ]
+        : []),
     ]);
     const owner = npubEncode(event.pubkey);
     const send = (json) => r.fulfill({ json: { version: 1, ...json } });
     if (denied) return r.fulfill({ status: 403 });
+    if (action === "me")
+      return r.fulfill({
+        json: {
+          identity,
+          actor: { npub: owner },
+          permissions: manager ? ["workspace.manage"] : [],
+        },
+      });
+    if (action === "registration") {
+      if (body) {
+        assert(manager);
+        assert.deepEqual(body, {
+          app_name: "Tracker",
+          capabilities: ["app_rows.private_only"],
+        });
+        writes.push(action);
+        installed = true;
+      }
+      return r.fulfill({
+        json: {
+          identity,
+          registration: {
+            app_npub: app,
+            installed,
+            enabled: installed && !disabled,
+            app_name: "Tracker",
+            capabilities: ["app_rows.private_only"],
+          },
+        },
+      });
+    }
+    assert(installed);
+    if (action === "policy") {
+      assert(manager);
+      assert.deepEqual(body, { version: 1, append_only: false });
+      writes.push(action);
+      ready = true;
+      return send({ available: true, append_only: false });
+    }
+    if (action === "status" && !ready)
+      return r.fulfill({ status: 404, json: { code: "policy_not_found" } });
     if (action === "status")
       return send({ available: true, append_only: false });
     assert.equal(body.owner_npub, owner);
@@ -112,6 +183,27 @@ try {
   await open();
   await wait("namespace is not configured");
   await p.goto("https://tracker.ambulando/");
+  await open();
+  await wait("Ask a workspace manager");
+  assert.equal(await p.getByText("Deploy Schema").count(), 0);
+  manager = true;
+  await open();
+  await wait("Deploy Schema");
+  manager = false;
+  await click("Deploy Schema");
+  await wait("Invalid Tracker");
+  assert.deepEqual(writes, []);
+  manager = true;
+  await open();
+  await click("Deploy Schema");
+  await saved(0);
+  assert.deepEqual(writes, ["registration", "policy"]);
+  manager = false;
+  await p.reload();
+  disabled = true;
+  await open();
+  await wait("disabled or incompatible");
+  disabled = false;
   await open();
   await saved(0);
   await click("Measures");
