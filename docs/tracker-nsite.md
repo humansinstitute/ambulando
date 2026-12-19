@@ -2,11 +2,19 @@
 
 The private single-page build targets `tracker.ambulando`. It contains Daily, Timers, Measures and Results, including all seven measure types, 30-day charts and history. It has no dependency on the legacy server, credits, invoices or subscription checks. The original server keeps its routes and database. Both versions use the same chart module.
 
+## Add a measure
+
+Sign in and open Measures → New measure. Enter a name, choose a type and tap Add measure. Earlier builds show the type as a dropdown labelled Number. An existing measure with entries keeps its type.
+
+- For a number, choose Number and log it in Daily.
+- For a yes/no question, choose Multiple choice and enter `True, False`. Tap the answer in Daily. Good / Bad also provides two fixed choices.
+- For fasting, name the measure Fasting and choose Time. Open Timers to start and stop it.
+
 ## Build and verify
 
 Run `bun install`, `bun run lint`, `bun run nsite:types`, `bun test` and `bun run nsite:test`. The browser check uses Playwright Chromium. Set `CHROMIUM` to an installed Chromium executable if needed. It simulates the signer and NStack, checks request paths and payload hashes, and exercises reload, denial, cross-owner responses, lost receipts and conflicts. It does not prove real signing, encryption, CORS or installation.
 
-Run `bun run nsite:build` with zip and unzip on PATH. It prints the private output directory and SHA-256. The archive contains root-level `index.html` and `nsite.json`. Run `bun nsite/browser.js PATH_TO_ZIP` to verify that the packaged page matches the tested build. The manifest requests only the sb4 HTTPS origin.
+Run `bun run nsite:build` with zip and unzip on PATH. It prints the private output directory and SHA-256. The archive contains root-level `index.html` and `nsite.json`. Run `bun nsite/browser.js PATH_TO_ZIP` to verify that the packaged page matches the tested build. To test an upgrade on a touch viewport, run `bun nsite/browser.js PATH_TO_ZIP PREVIOUS_DROPDOWN_ZIP`. The test saves a mock entry before switching packages at the same origin and checks all seven types after reload. The manifest requests only the sb4 HTTPS origin.
 
 ## First sign-in and deployment
 

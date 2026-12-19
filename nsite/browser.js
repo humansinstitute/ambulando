@@ -11,6 +11,10 @@ if (Bun.argv[2])
     Bun.spawnSync(["unzip", "-p", Bun.argv[2], "index.html"]).stdout.toString(),
     html,
   );
+// Optional previous package for an in-place update with an existing journal.
+let served = Bun.argv[3]
+  ? Bun.spawnSync(["unzip", "-p", Bun.argv[3], "index.html"]).stdout.toString()
+  : html;
 let manager = false,
   installed = false,
   ready = false,
@@ -25,7 +29,7 @@ let denied = false,
   lose = false,
   last;
 try {
-  const p = await browser.newPage({ acceptDownloads: false });
+  const p = await browser.newPage({ acceptDownloads: false, isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
   p.setDefaultTimeout(3000);
   p.on("pageerror", (e) => {
     errors.push(e.message);
@@ -59,7 +63,7 @@ try {
     r.fulfill({ contentType: "text/html", body: locked }),
   );
   await p.route("https://tracker.ambulando/**", (r) =>
-    r.fulfill({ contentType: "text/html", body: html }),
+    r.fulfill({ contentType: "text/html", body: served }),
   );
   await p.route("https://sb4.otherstuff.studio/**", async (r) => {
     const req = r.request(),
@@ -207,13 +211,16 @@ try {
   await open();
   await saved(0);
   await click("Measures");
+
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 360);
   const add = async (name, type) => {
     await p.getByPlaceholder("Measure name").fill(name);
-    await p.locator("select").selectOption(type);
+    if (served !== html) await p.locator("select").selectOption(type);
+    else await p.locator('input[type=radio][value="' + type + '"]').tap();
     if (type === "options")
       await p
         .getByPlaceholder("2–5 choices, comma separated")
-        .fill("tea,coffee");
+        .fill("True, False");
     await click("Add measure");
   };
   await add("Sleep", "goodfine");
@@ -221,6 +228,7 @@ try {
   await click("Daily");
   await click("fine");
   await saved(2);
+  served = html;
   await p.reload();
   await open();
   await saved(2);
@@ -229,7 +237,8 @@ try {
     "true",
   );
   await click("Measures");
-  await add("Walk", "time");
+  assert.equal(await p.getByRole("radio").count(), 7);
+  await add("Fasting", "time");
   await saved(3);
   await click("Timers");
   await click("Start");
@@ -260,10 +269,21 @@ try {
   await saved(++rev);
   await click("9");
   await saved(++rev);
-  await click("coffee");
+  await click("False");
   await saved(++rev);
   await p.getByRole("button", { name: "bad", exact: true }).last().click();
   await saved(++rev);
+  await p.reload();
+  await open();
+  await saved(rev);
+  assert.equal(await p.locator('input[type="number"]').inputValue(), "1");
+  assert.equal(await p.locator("textarea").inputValue(), "<img onerror=alert(1)>");
+  for (const name of ["fine", "bad", "False", "9"])
+    assert.equal(await p.getByRole("button", {name, exact: true}).last().getAttribute("aria-pressed"), "true");
+  await click("Timers");
+  await wait("Fasting");
+  await p.getByRole("button", {name: "Start", exact: true}).waitFor();
+  await p.locator("section strong").waitFor();
   await click("Results");
   await wait("Frequency");
   assert.equal(await p.locator("img").count(), 0);
