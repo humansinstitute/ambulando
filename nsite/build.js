@@ -6,6 +6,7 @@ import { routing } from "./vault.js";
 // Public namespace only. SHA-256 of tracker.ambulando/records/v1/1
 export const trackerApp =
   "npub18f7pf305wgm0q6w3w98v7h3yp6tkgav0jg89a8rg2zkd5ujee84stqcq5d";
+const icon = "data:image/png;base64," + (await Bun.file("nsite/icon.png").bytes()).toBase64();
 export async function page(app = trackerApp) {
   const decoded = app ? decode(app) : null;
   if (
@@ -34,6 +35,7 @@ export async function page(app = trackerApp) {
       css.indexOf("/* ===", css.indexOf("/* Charts View")),
     );
   return (await Bun.file("nsite/index.html").text())
+    .replaceAll("TRACKER_ICON", icon)
     .replace("THEME", () => style)
     .replace("HASH", createHash("sha256").update(script).digest("base64"))
     .replace("CODE", () => script);
@@ -51,8 +53,10 @@ if (import.meta.main) {
     version: 1,
     name: "Tracker",
     alias: "tracker.ambulando",
+    icon,
     origins: ["https://sb4.otherstuff.studio"],
   });
+  if (Buffer.byteLength(manifest) > 16384) throw Error("Private NSite manifest exceeds 16 KiB");
   writeFileSync(dir + "/nsite.json", manifest, { mode: 0o600 });
   utimesSync(dir + "/nsite.json", 946684800, 946684800);
   const zip = Bun.spawnSync(["zip", "-Xq", "-", "index.html", "nsite.json"], {
