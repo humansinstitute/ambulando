@@ -24,6 +24,8 @@ To update, finish syncing and save an encrypted backup. Use the existing private
 
 Run `bun install`, `bun run lint`, `bun run nsite:types`, `bun test` and `bun run nsite:test`. The browser check uses Playwright Chromium. Set `CHROMIUM` to an installed Chromium executable if needed. It simulates the signer and NStack, checks request paths and payload hashes, and exercises reload, denial, cross-owner responses, lost receipts and conflicts. It does not prove real signing, encryption, CORS or installation.
 
+The build embeds `nsite/icon.png` in the page header, favicon and manifest as a PNG data URL. Keep the manifest within 16 KiB and the ZIP limited to two entries. Mac Apps stores its thumbnail separately in the local listing.
+
 Run `bun run nsite:build` with zip and unzip on PATH. It prints the private output directory and SHA-256. The archive contains root-level `index.html` and `nsite.json`. Run `bun nsite/browser.js PATH_TO_ZIP` to verify that the packaged page matches the tested build. To test an upgrade on a touch viewport, run `bun nsite/browser.js PATH_TO_ZIP PREVIOUS_ZIP`. The test saves a mock entry before switching packages at the same origin and checks all seven types and both shortcuts after closing and reopening the tab. Repeat with `DEVICE=desktop` for mouse input at 1280px. The manifest requests only the sb4 HTTPS origin.
 
 ## First sign-in and deployment

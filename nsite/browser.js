@@ -200,7 +200,7 @@ try {
   };
   const click = async (name) => {
     if (["Daily", "Measures", "Timers", "Results", "Discard draft"].includes(name)) await menu(p);
-    const label = name === "Measures" && served === html ? "Manage measures" : name;
+    const label = name === "Measures" && served.includes("Manage measures") ? "Manage measures" : name;
     await p.getByRole("button", { name: label, exact: true })[press]();
   };
   const wait = (text) => p.getByText(text, { exact: false }).first().waitFor();
@@ -261,6 +261,9 @@ try {
   await saved(2);
   served = html;
   await p.reload();
+  const logo = p.locator("h1 img");
+  assert.equal(await logo.evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth), 512);
+  assert.equal(await logo.getAttribute("src"), await p.locator('link[rel="icon"]').getAttribute("href"));
   await open();
   await saved(2);
   assert.equal(
